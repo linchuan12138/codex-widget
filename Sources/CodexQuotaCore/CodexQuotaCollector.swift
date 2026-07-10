@@ -115,7 +115,9 @@ enum QuotaSnapshotBuilder {
             return []
         }
 
-        var buckets = Dictionary(uniqueKeysWithValues: dayStarts.map { (TrendCalendar.dayKey(for: $0, calendar: calendar), 0) })
+        var eventsByDay = Dictionary(uniqueKeysWithValues: dayStarts.map {
+            (TrendCalendar.dayKey(for: $0, calendar: calendar), [RolloutTokenEvent]())
+        })
 
         for event in events {
             let dayStart = calendar.startOfDay(for: event.timestamp)
@@ -123,16 +125,29 @@ enum QuotaSnapshotBuilder {
                 continue
             }
             let key = TrendCalendar.dayKey(for: dayStart, calendar: calendar)
-            buckets[key, default: 0] += event.lastTotalTokens
+            eventsByDay[key, default: []].append(event)
         }
 
         return dayStarts.map { dayStart in
             let key = TrendCalendar.dayKey(for: dayStart, calendar: calendar)
+            let tokens = trendEvents(from: eventsByDay[key, default: []])
+                .reduce(0) { $0 + $1.lastTotalTokens }
             return DailyTokenUsage(
                 dayKey: key,
                 label: TrendCalendar.shortLabel(for: dayStart, calendar: calendar),
-                tokens: buckets[key, default: 0]
+                tokens: tokens
             )
         }
+    }
+
+    private static func trendEvents(from events: [RolloutTokenEvent]) -> [RolloutTokenEvent] {
+        let usageEvents = events.filter { $0.lastTotalTokens > 0 }
+        let primaryQuotaEvents = usageEvents.filter { $0.limitID == "codex" }
+        if !primaryQuotaEvents.isEmpty {
+            return primaryQuotaEvents
+        }
+
+        let legacyEvents = usageEvents.filter { $0.limitID == nil }
+        return legacyEvents.isEmpty ? usageEvents : legacyEvents
     }
 }

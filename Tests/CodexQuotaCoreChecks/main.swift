@@ -32,6 +32,7 @@ struct CodexQuotaCoreChecks {
         try checks.parseTokenCountLineWithRateLimits()
         try checks.collectorBuildsFiveDayTrendAndDeduplicatesArchivedCopy()
         try checks.collectorPrefersCodexRateLimitOverModelSpecificLimit()
+        try checks.collectorTrendUsesPrimaryQuotaChannelWithFallbacks()
         try checks.collectorHandlesMissingRateLimitData()
         try checks.parserHandlesPayloadRateLimitsWithNullInfo()
         try checks.collectorIgnoresMalformedLinesAndReportsEmptyData()
@@ -130,6 +131,66 @@ struct CodexQuotaCoreChecks {
         try check(snapshot.source.parsedEventCount == 2, "rate limits with different ids should not deduplicate")
         try check(snapshot.limits[0].remainingPercent == 58, "collector should prefer codex primary rate limit")
         try check(snapshot.limits[1].remainingPercent == 89, "collector should prefer codex secondary rate limit")
+        try check(snapshot.trend.last?.tokens == 300, "trend should use the primary codex quota channel")
+    }
+
+    func collectorTrendUsesPrimaryQuotaChannelWithFallbacks() throws {
+        let root = try makeTemporaryCodexRoot()
+        let contents = tokenLine(
+            timestamp: "2026-06-09T08:00:00.000Z",
+            lastTotal: 50,
+            cumulativeTotal: 50,
+            limitID: "codex"
+        )
+            + "\n"
+            + tokenLine(
+                timestamp: "2026-06-09T09:00:00.000Z",
+                lastTotal: 120,
+                cumulativeTotal: 170,
+                limitID: "codex_bengalfox"
+            )
+            + "\n"
+            + tokenLine(
+                timestamp: "2026-06-10T08:00:00.000Z",
+                lastTotal: 40,
+                cumulativeTotal: 210,
+                limitID: "codex_bengalfox"
+            )
+            + "\n"
+            + tokenLine(
+                timestamp: "2026-06-10T09:00:00.000Z",
+                lastTotal: 20,
+                cumulativeTotal: 230,
+                limitID: "premium"
+            )
+            + "\n"
+            + tokenLine(
+                timestamp: "2026-06-11T08:00:00.000Z",
+                lastTotal: 70,
+                cumulativeTotal: 300,
+                includeRateLimits: false
+            )
+            + "\n"
+            + tokenLine(
+                timestamp: "2026-06-11T09:00:00.000Z",
+                lastTotal: 90,
+                cumulativeTotal: 390,
+                limitID: "codex_bengalfox"
+            )
+
+        try writeFile(root: root, path: "sessions/2026/06/11/rollout-channels.jsonl", contents: contents)
+
+        let snapshot = CodexQuotaCollector().collect(
+            from: root,
+            now: date("2026-06-13T12:00:00.000Z"),
+            calendar: utcCalendar
+        )
+
+        try check(
+            snapshot.trend.map(\.tokens) == [50, 60, 70, 0, 0],
+            "trend should prefer codex, then legacy events, then other channels"
+        )
+        try check(snapshot.dailyAverageTokens == 36, "channel-filtered daily average mismatch")
     }
 
     func collectorHandlesMissingRateLimitData() throws {

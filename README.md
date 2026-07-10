@@ -155,7 +155,7 @@ event_msg.payload.type == "token_count"
 rate_limits.primary.used_percent       -> 5小时额度已用百分比
 rate_limits.secondary.used_percent     -> 周限额已用百分比
 rate_limits.*.resets_at                -> 额度重置时间
-last_token_usage.total_tokens          -> 按本地日期聚合 token 消耗
+last_token_usage.total_tokens          -> 按本地日期聚合主额度通道 token 消耗
 ```
 
 小组件展示的是剩余额度：
@@ -164,7 +164,7 @@ last_token_usage.total_tokens          -> 按本地日期聚合 token 消耗
 remaining = 100 - used_percent
 ```
 
-近 5 天趋势图使用 `last_token_usage.total_tokens` 按本地自然日聚合。日均 token 消耗则基于这 5 天的数据计算。
+近 5 天趋势图使用 `last_token_usage.total_tokens` 按本地自然日聚合，并优先统计与组件主额度一致的 `limit_id = codex` 事件，避免把模型专属额度通道重复混入主趋势。旧版日志没有 `limit_id` 时会自动兼容；某天完全没有主通道事件时，才回退统计当天可用的其他 token 事件。日均 token 消耗基于这 5 天的数据计算。
 
 解析后的展示快照会写入本地缓存：
 
@@ -194,6 +194,12 @@ remaining = 100 - used_percent
 一般情况下等待 30-60 秒即可看到更新。如果小组件看起来卡住，可以点击小组件触发一次手动刷新；如果仍然没有变化，可以移除小组件后重新添加。
 
 ## 更新日志
+
+### v1.0.21
+
+- 修正 token 趋势聚合口径：优先统计与主额度一致的 `codex` 通道，避免将 `codex_bengalfox` 等模型专属通道叠加到主趋势
+- 兼容旧版无 `limit_id` 日志，并在某天只有其他通道数据时自动回退，避免趋势无故显示为 0
+- 新增多额度通道回归测试，确保趋势值和主额度记录保持同一口径
 
 ### v1.0.20
 

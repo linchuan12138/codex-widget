@@ -11,3 +11,7 @@ print("latest=\(snapshot.source.latestEventAt?.description ?? "nil")")
 for limit in snapshot.limits {
     print("\(limit.id) used=\(limit.usedPercent.map(String.init(describing:)) ?? "nil") remaining=\(limit.remainingPercent.map(String.init(describing:)) ?? "nil") reset=\(limit.resetsAt?.description ?? "nil")")
 }
+for point in snapshot.trend {
+    print("trend \(point.dayKey)=\(point.tokens)")
+}
+print("daily_average=\(snapshot.dailyAverageTokens)")
