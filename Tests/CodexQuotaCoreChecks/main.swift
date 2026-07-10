@@ -39,7 +39,7 @@ struct CodexQuotaCoreChecks {
         try checks.snapshotPreservesPreviousValuesWhenRefreshIsUnreliable()
         try checks.snapshotAcceptsQuotaResetAfterPreviousWindowExpired()
         try checks.snapshotPreservesOnlySuspiciousLimit()
-        try checks.scannerKeepsRecentHistoryAndActiveLongRunningSessions()
+        try checks.scannerKeepsRecentHistoryFromLongRunningSessions()
         try checks.resetLabelUsesTimeTodayAndDateForLaterDay()
         try checks.snapshotStoreWritesAndLoadsMirrorURLs()
         print("CodexQuotaCoreChecks passed")
@@ -358,26 +358,26 @@ struct CodexQuotaCoreChecks {
         try check(stable.dailyAverageTokens == 140_500_000, "current trend should not be rolled back by one suspicious limit")
     }
 
-    func scannerKeepsRecentHistoryAndActiveLongRunningSessions() throws {
+    func scannerKeepsRecentHistoryFromLongRunningSessions() throws {
         let root = try makeTemporaryCodexRoot()
         let now = date("2026-06-13T12:00:00.000Z")
-        let inactiveModifiedAt = date("2026-06-12T10:59:00.000Z")
-        let activeModifiedAt = date("2026-06-13T11:59:00.000Z")
+        let recentHistoryModifiedAt = date("2026-06-10T10:59:00.000Z")
+        let staleModifiedAt = date("2026-06-05T11:59:00.000Z")
 
         try writeFile(root: root, path: "sessions/2026/06/13/rollout-current.jsonl", contents: "{}")
-        try writeFile(root: root, path: "sessions/2026/05/10/rollout-2026-05-10T08-00-00-inactive.jsonl", contents: "{}")
-        try setModificationDate(root: root, path: "sessions/2026/05/10/rollout-2026-05-10T08-00-00-inactive.jsonl", date: inactiveModifiedAt)
-        try writeFile(root: root, path: "sessions/2026/05/10/rollout-2026-05-10T08-00-00-active.jsonl", contents: "{}")
-        try setModificationDate(root: root, path: "sessions/2026/05/10/rollout-2026-05-10T08-00-00-active.jsonl", date: activeModifiedAt)
+        try writeFile(root: root, path: "sessions/2026/05/10/rollout-2026-05-10T08-00-00-recent.jsonl", contents: "{}")
+        try setModificationDate(root: root, path: "sessions/2026/05/10/rollout-2026-05-10T08-00-00-recent.jsonl", date: recentHistoryModifiedAt)
+        try writeFile(root: root, path: "sessions/2026/05/10/rollout-2026-05-10T08-00-00-stale.jsonl", contents: "{}")
+        try setModificationDate(root: root, path: "sessions/2026/05/10/rollout-2026-05-10T08-00-00-stale.jsonl", date: staleModifiedAt)
         try writeFile(root: root, path: "archived_sessions/rollout-archived.jsonl", contents: "{}")
 
         let files = RolloutLogScanner().rolloutFiles(in: root, now: now)
         let paths = files.map(\.path)
 
         try check(paths.contains { $0.contains("sessions/2026/06/13/rollout-current.jsonl") }, "recent session rollout should be included")
-        try check(paths.contains { $0.contains("sessions/2026/05/10/rollout-2026-05-10T08-00-00-active.jsonl") }, "active long-running session should be included")
+        try check(paths.contains { $0.contains("sessions/2026/05/10/rollout-2026-05-10T08-00-00-recent.jsonl") }, "long-running session with recent trend history should be included")
         try check(paths.contains { $0.contains("archived_sessions/rollout-archived.jsonl") }, "undated recent archived rollout should use mtime fallback")
-        try check(!paths.contains { $0.contains("rollout-2026-05-10T08-00-00-inactive.jsonl") }, "inactive old rollout date should be skipped")
+        try check(!paths.contains { $0.contains("rollout-2026-05-10T08-00-00-stale.jsonl") }, "stale old rollout should be skipped")
     }
 
     func resetLabelUsesTimeTodayAndDateForLaterDay() throws {

@@ -2,14 +2,14 @@ import Foundation
 
 public struct RolloutLogScanner: Sendable {
     private let historicalDayBuffer = 5
-    private let activeModifiedWindow: TimeInterval = 24 * 60 * 60
+    private let recentHistoryModifiedWindow: TimeInterval = 7 * 24 * 60 * 60
 
     public init() {}
 
     public func rolloutFiles(in codexRoot: URL, now: Date = Date()) -> [URL] {
         let calendar = Calendar.current
         let recentDayKeys = Self.recentRolloutDayKeys(now: now, calendar: calendar, buffer: historicalDayBuffer)
-        let activeModifiedCutoff = now.addingTimeInterval(-activeModifiedWindow)
+        let recentHistoryCutoff = now.addingTimeInterval(-recentHistoryModifiedWindow)
         var paths = Set<String>()
         var files: [URL] = []
 
@@ -20,10 +20,10 @@ public struct RolloutLogScanner: Sendable {
 
             let modifiedAt = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             if let dayKey = Self.rolloutDayKey(for: url) {
-                guard recentDayKeys.contains(dayKey) || Self.wasRecentlyModified(modifiedAt, since: activeModifiedCutoff) else {
+                guard recentDayKeys.contains(dayKey) || Self.wasRecentlyModified(modifiedAt, since: recentHistoryCutoff) else {
                     return
                 }
-            } else if !Self.wasRecentlyModified(modifiedAt, since: activeModifiedCutoff) {
+            } else if !Self.wasRecentlyModified(modifiedAt, since: recentHistoryCutoff) {
                 return
             }
 
