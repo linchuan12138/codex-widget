@@ -233,39 +233,32 @@ private struct WidgetTrendChart: View {
     var body: some View {
         GeometryReader { proxy in
             let chartHeight = max(1, proxy.size.height - 18)
-            let referenceValue = 100_000_000
-            let maxValue = max(points.map(\.tokens).max() ?? 0, referenceValue)
+            let peakValue = points.map(\.tokens).max() ?? 0
+            let gridScale = TrendGridScale(peakTokens: peakValue)
             let plotLeft: CGFloat = 8
             let plotRight: CGFloat = 4
             let plotWidth = max(1, proxy.size.width - plotLeft - plotRight)
             let step = points.count > 1 ? plotWidth / CGFloat(points.count - 1) : plotWidth
             let yForTokens: (Int) -> CGFloat = { tokens in
-                let normalized = min(1, max(0, CGFloat(tokens) / CGFloat(maxValue)))
+                let normalized = min(1, max(0, CGFloat(tokens) / CGFloat(gridScale.plotMaximum)))
                 return chartHeight - normalized * (chartHeight - 8) + 2
             }
-            let referenceY = yForTokens(referenceValue)
 
             ZStack(alignment: .bottomLeading) {
-                VStack(spacing: 0) {
-                    Color.primary.opacity(0.06).frame(height: 1)
-                    Spacer()
-                    Color.primary.opacity(0.06).frame(height: 1)
-                    Spacer()
-                    Color.primary.opacity(0.06).frame(height: 1)
-                    Spacer().frame(height: 18)
-                }
+                ForEach(gridScale.gridValues, id: \.self) { value in
+                    let y = yForTokens(value)
+                    Path { path in
+                        path.move(to: CGPoint(x: plotLeft, y: y))
+                        path.addLine(to: CGPoint(x: plotLeft + plotWidth, y: y))
+                    }
+                    .stroke(.secondary.opacity(0.14), lineWidth: 1)
 
-                Path { path in
-                    path.move(to: CGPoint(x: plotLeft, y: referenceY))
-                    path.addLine(to: CGPoint(x: proxy.size.width, y: referenceY))
+                    Text(TrendGridScale.label(for: value))
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .position(x: plotLeft + 10, y: max(6, y - 7))
                 }
-                .stroke(.secondary.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-
-                Text("1亿")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .position(x: plotLeft + 9, y: max(6, referenceY - 7))
 
                 Path { path in
                     for index in points.indices {
@@ -334,6 +327,47 @@ private struct WidgetTrendChart: View {
             return point.label
         }
         return "\(day)日"
+    }
+}
+
+private struct TrendGridScale {
+    static let tokenUnit = 100_000_000
+    static let preferredMaximumLineCount = 5
+
+    var gridValues: [Int]
+    var plotMaximum: Int
+
+    init(peakTokens: Int) {
+        guard peakTokens > 0 else {
+            gridValues = []
+            plotMaximum = Self.tokenUnit
+            return
+        }
+
+        let peakUnits = Double(peakTokens) / Double(Self.tokenUnit)
+        let nearestWholeUnit = peakUnits.rounded()
+        let upperUnits: Int
+        if abs(peakUnits - nearestWholeUnit) <= 0.05 {
+            upperUnits = max(1, Int(nearestWholeUnit))
+        } else {
+            upperUnits = max(1, Int(peakUnits.rounded(.up)))
+        }
+
+        let stepUnits = max(
+            1,
+            Int(ceil(Double(upperUnits) / Double(Self.preferredMaximumLineCount)))
+        )
+        let niceUpperUnits = Int(ceil(Double(upperUnits) / Double(stepUnits))) * stepUnits
+        gridValues = stride(from: stepUnits, through: niceUpperUnits, by: stepUnits).map {
+            $0 * Self.tokenUnit
+        }
+
+        let paddedPeak = Int((Double(peakTokens) * 1.08).rounded(.up))
+        plotMaximum = max(gridValues.last ?? Self.tokenUnit, paddedPeak)
+    }
+
+    static func label(for tokens: Int) -> String {
+        "\(tokens / tokenUnit)亿"
     }
 }
 
