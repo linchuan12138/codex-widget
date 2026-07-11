@@ -203,7 +203,7 @@ public struct DailyTokenUsage: Codable, Equatable, Sendable, Identifiable {
     }
 
     public static func emptyLastFiveDays(now: Date = Date(), calendar: Calendar = .current) -> [DailyTokenUsage] {
-        TrendCalendar.lastFiveDayStarts(now: now, calendar: calendar).map { dayStart in
+        TrendCalendar.lastFiveCompletedDayStarts(now: now, calendar: calendar).map { dayStart in
             DailyTokenUsage(
                 dayKey: TrendCalendar.dayKey(for: dayStart, calendar: calendar),
                 label: TrendCalendar.shortLabel(for: dayStart, calendar: calendar),

@@ -9,7 +9,7 @@ struct CodexQuotaRefreshOnce {
         var snapshot = CodexQuotaCollector().collect(from: root)
         if let accountUsage = try? CodexAccountUsageClient().fetch() {
             snapshot = snapshot.replacingTrend(
-                with: accountUsage.fiveDayTrend(),
+                with: accountUsage.fiveCompletedDayTrend(),
                 generatedBy: CodexAccountUsageConstants.generatedBy
             )
         }

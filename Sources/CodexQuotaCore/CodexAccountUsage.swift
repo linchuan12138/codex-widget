@@ -21,13 +21,13 @@ public struct CodexAccountUsage: Equatable, Sendable {
         self.dailyUsageBuckets = dailyUsageBuckets
     }
 
-    public func fiveDayTrend(now: Date = Date(), calendar: Calendar = .current) -> [DailyTokenUsage] {
+    public func fiveCompletedDayTrend(now: Date = Date(), calendar: Calendar = .current) -> [DailyTokenUsage] {
         var tokensByDay: [String: Int] = [:]
         for bucket in dailyUsageBuckets {
             tokensByDay[bucket.startDate] = max(tokensByDay[bucket.startDate, default: 0], bucket.tokens)
         }
 
-        return TrendCalendar.lastFiveDayStarts(now: now, calendar: calendar).map { dayStart in
+        return TrendCalendar.lastFiveCompletedDayStarts(now: now, calendar: calendar).map { dayStart in
             let key = TrendCalendar.dayKey(for: dayStart, calendar: calendar)
             return DailyTokenUsage(
                 dayKey: key,

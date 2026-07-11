@@ -129,7 +129,7 @@ final class QuotaRefreshController: ObservableObject {
             let usage = try await Task.detached(priority: .utility) {
                 try client.fetch()
             }.value
-            let canonicalTrend = usage.fiveDayTrend(now: now)
+            let canonicalTrend = usage.fiveCompletedDayTrend(now: now)
             if usage.dailyUsageBuckets.isEmpty,
                (snapshot.trend.contains { $0.tokens > 0 } || collected.trend.contains { $0.tokens > 0 }) {
                 throw CodexAccountUsageError.invalidResponse
@@ -148,7 +148,7 @@ final class QuotaRefreshController: ObservableObject {
             logger.warning("Codex account usage unavailable; retaining safe trend fallback: \(error.localizedDescription, privacy: .public)")
             return previousHasAccountUsage
                 ? collected.replacingTrend(
-                    with: snapshot.trend,
+                    with: retainedAccountUsageTrend(now: now),
                     generatedBy: CodexAccountUsageConstants.generatedBy
                 )
                 : collected
@@ -156,6 +156,13 @@ final class QuotaRefreshController: ObservableObject {
     }
 
     private func shouldRefreshAccountUsage(for collected: QuotaSnapshot, now: Date) -> Bool {
+        let expectedDayKeys = TrendCalendar.lastFiveCompletedDayStarts(now: now).map {
+            TrendCalendar.dayKey(for: $0)
+        }
+        if snapshot.trend.map(\.dayKey) != expectedDayKeys {
+            return true
+        }
+
         guard let lastAttemptAt = lastAccountUsageAttemptAt else {
             return true
         }
@@ -175,6 +182,20 @@ final class QuotaRefreshController: ObservableObject {
             return true
         }
         return latestEventAt > lastEventAt
+    }
+
+    private func retainedAccountUsageTrend(now: Date) -> [DailyTokenUsage] {
+        let tokensByDay = snapshot.trend.reduce(into: [String: Int]()) { values, point in
+            values[point.dayKey] = max(values[point.dayKey, default: 0], point.tokens)
+        }
+        return TrendCalendar.lastFiveCompletedDayStarts(now: now).map { dayStart in
+            let key = TrendCalendar.dayKey(for: dayStart)
+            return DailyTokenUsage(
+                dayKey: key,
+                label: TrendCalendar.shortLabel(for: dayStart),
+                tokens: tokensByDay[key, default: 0]
+            )
+        }
     }
 
     private func shouldRunScheduledRefresh(now: Date) -> Bool {

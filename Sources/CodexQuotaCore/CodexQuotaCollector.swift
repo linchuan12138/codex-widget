@@ -136,7 +136,7 @@ enum QuotaSnapshotBuilder {
     }
 
     private static func buildTrend(from events: [RolloutTokenEvent], now: Date, calendar: Calendar) -> [DailyTokenUsage] {
-        let dayStarts = TrendCalendar.lastFiveDayStarts(now: now, calendar: calendar)
+        let dayStarts = TrendCalendar.lastFiveCompletedDayStarts(now: now, calendar: calendar)
         guard let firstDay = dayStarts.first, let lastDay = dayStarts.last else {
             return []
         }

@@ -38,6 +38,7 @@ struct CodexQuotaCoreChecks {
         try checks.parserHandlesPayloadRateLimitsWithNullInfo()
         try checks.collectorIgnoresMalformedLinesAndReportsEmptyData()
         try checks.accountUsageBuildsCanonicalFiveDayTrend()
+        try checks.completedTrendExcludesCurrentDay()
         try checks.accountUsageTrendDoesNotRegressOnTransientResponse()
         try checks.snapshotPreservesPreviousValuesWhenRefreshIsUnreliable()
         try checks.snapshotAcceptsQuotaResetAfterPreviousWindowExpired()
@@ -98,14 +99,14 @@ struct CodexQuotaCoreChecks {
         try check(snapshot.limits[1].label == "周限额", "secondary label mismatch")
         try check(snapshot.limits[1].remainingPercent == 89, "secondary remaining mismatch")
         try check(snapshot.trend.map(\.dayKey) == [
+            "2026-06-08",
             "2026-06-09",
             "2026-06-10",
             "2026-06-11",
-            "2026-06-12",
-            "2026-06-13"
+            "2026-06-12"
         ], "trend day keys mismatch")
-        try check(snapshot.trend.map(\.tokens) == [100, 200, 0, 0, 300], "trend token buckets mismatch")
-        try check(snapshot.dailyAverageTokens == 120, "daily average mismatch")
+        try check(snapshot.trend.map(\.tokens) == [0, 100, 200, 0, 0], "trend token buckets mismatch")
+        try check(snapshot.dailyAverageTokens == 60, "daily average mismatch")
     }
 
     func collectorKeepsIdenticalEventsFromDifferentSessions() throws {
@@ -131,7 +132,7 @@ struct CodexQuotaCoreChecks {
 
         let snapshot = CodexQuotaCollector().collect(
             from: root,
-            now: date("2026-06-13T12:00:00.000Z"),
+            now: date("2026-06-14T12:00:00.000Z"),
             calendar: utcCalendar
         )
 
@@ -162,7 +163,7 @@ struct CodexQuotaCoreChecks {
 
         try writeFile(root: root, path: "sessions/2026/06/13/rollout-current.jsonl", contents: contents)
 
-        let snapshot = CodexQuotaCollector().collect(from: root, now: date("2026-06-13T12:00:00.000Z"), calendar: utcCalendar)
+        let snapshot = CodexQuotaCollector().collect(from: root, now: date("2026-06-14T12:00:00.000Z"), calendar: utcCalendar)
 
         try check(snapshot.status == .ready, "snapshot should be ready")
         try check(snapshot.source.parsedEventCount == 2, "rate limits with different ids should not deduplicate")
@@ -224,7 +225,7 @@ struct CodexQuotaCoreChecks {
         )
 
         try check(
-            snapshot.trend.map(\.tokens) == [50, 60, 70, 0, 0],
+            snapshot.trend.map(\.tokens) == [0, 50, 60, 70, 0],
             "trend should prefer codex, then legacy events, then other channels"
         )
         try check(snapshot.dailyAverageTokens == 36, "channel-filtered daily average mismatch")
@@ -238,7 +239,7 @@ struct CodexQuotaCoreChecks {
             contents: try tokenLine(timestamp: "2026-06-13T08:00:00.000Z", lastTotal: 123, cumulativeTotal: 123, includeRateLimits: false)
         )
 
-        let snapshot = CodexQuotaCollector().collect(from: root, now: date("2026-06-13T12:00:00.000Z"), calendar: utcCalendar)
+        let snapshot = CodexQuotaCollector().collect(from: root, now: date("2026-06-14T12:00:00.000Z"), calendar: utcCalendar)
 
         try check(snapshot.status == .ready, "snapshot with token history should be ready")
         try check(snapshot.limits[0].usedPercent == nil, "missing rate limits should keep primary empty")
@@ -296,13 +297,28 @@ struct CodexQuotaCoreChecks {
             try CodexAccountUsage.parseRPCResponse(Data(response.utf8), requestID: 2),
             "expected account usage response"
         )
-        let trend = usage.fiveDayTrend(
+        let trend = usage.fiveCompletedDayTrend(
             now: date("2026-07-11T04:00:00.000Z"),
             calendar: utcCalendar
         )
 
-        try check(trend.map(\.dayKey) == ["2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11"], "account usage day keys mismatch")
-        try check(trend.map(\.tokens) == [10_000_000, 20_000_000, 70_000_000, 30_000_000, 0], "canonical token buckets mismatch")
+        try check(trend.map(\.dayKey) == ["2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10"], "account usage day keys mismatch")
+        try check(trend.map(\.tokens) == [0, 10_000_000, 20_000_000, 70_000_000, 30_000_000], "canonical token buckets mismatch")
+    }
+
+    func completedTrendExcludesCurrentDay() throws {
+        let usage = CodexAccountUsage(dailyUsageBuckets: [
+            .init(startDate: "2026-07-10", tokens: 30_000_000),
+            .init(startDate: "2026-07-11", tokens: 90_000_000)
+        ])
+        let trend = usage.fiveCompletedDayTrend(
+            now: date("2026-07-11T12:00:00.000Z"),
+            calendar: utcCalendar
+        )
+
+        try check(!trend.map(\.dayKey).contains("2026-07-11"), "completed trend must exclude today")
+        try check(trend.last?.dayKey == "2026-07-10", "completed trend should end at yesterday")
+        try check(trend.last?.tokens == 30_000_000, "yesterday token bucket mismatch")
     }
 
     func accountUsageTrendDoesNotRegressOnTransientResponse() throws {

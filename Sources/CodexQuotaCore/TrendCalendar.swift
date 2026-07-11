@@ -1,9 +1,9 @@
 import Foundation
 
 public enum TrendCalendar {
-    public static func lastFiveDayStarts(now: Date, calendar: Calendar = .current) -> [Date] {
+    public static func lastFiveCompletedDayStarts(now: Date, calendar: Calendar = .current) -> [Date] {
         let today = calendar.startOfDay(for: now)
-        return (-4...0).compactMap { offset in
+        return (-5 ... -1).compactMap { offset in
             calendar.date(byAdding: .day, value: offset, to: today)
         }
     }
