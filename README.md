@@ -2,7 +2,7 @@
 
 Codex Quota 是一个原生 macOS 菜单栏应用 + 桌面小组件，用来在桌面上查看 Codex 的本地额度消耗情况。
 
-它会读取本机 `~/.codex` 目录下的 Codex rollout 日志，解析 token 统计事件，然后把脱敏后的额度快照写入本地缓存。桌面小组件只读取这个缓存并展示数据，不直接扫描日志。
+它通过 Codex 自带的 `account/usage/read` 接口读取官方每日 token 汇总，同时从本机 `~/.codex` rollout 日志读取最新额度窗口，然后把脱敏后的快照写入本地缓存。桌面小组件只读取这个缓存并展示数据，不直接扫描日志。
 
 ## 项目简介和桌面小组件效果说明
 
@@ -130,7 +130,7 @@ https://github.com/Zaki362/codex-widget
 
 ## Codex 额度数据怎么读取、怎么计算
 
-Codex Quota 只扫描以下本地文件：
+额度百分比和重置时间只扫描以下本地文件：
 
 ```text
 ~/.codex/sessions/**/rollout-*.jsonl
@@ -155,7 +155,7 @@ event_msg.payload.type == "token_count"
 rate_limits.primary.used_percent       -> 5小时额度已用百分比
 rate_limits.secondary.used_percent     -> 周限额已用百分比
 rate_limits.*.resets_at                -> 额度重置时间
-last_token_usage.total_tokens          -> 按本地日期聚合主额度通道 token 消耗
+last_token_usage.total_tokens          -> 官方用量接口不可用时的兼容回退
 ```
 
 小组件展示的是剩余额度：
@@ -164,7 +164,9 @@ last_token_usage.total_tokens          -> 按本地日期聚合主额度通道 t
 remaining = 100 - used_percent
 ```
 
-近 5 天趋势图使用 `last_token_usage.total_tokens` 按本地自然日聚合，并优先统计与组件主额度一致的 `limit_id = codex` 事件，避免把模型专属额度通道重复混入主趋势。旧版日志没有 `limit_id` 时会自动兼容；某天完全没有主通道事件时，才回退统计当天可用的其他 token 事件。日均 token 消耗基于这 5 天的数据计算。
+近 5 天趋势图优先调用 Codex 自带 App Server 的 `account/usage/read`，直接复用 Codex 账户页使用的 `dailyUsageBuckets` 每日汇总，因此不会把不同模型额度通道重复相加。日均 token 消耗基于这 5 天的官方数据计算。
+
+如果本机 Codex 版本暂不支持该接口或网络查询暂时失败，应用会保留上一次成功取得的官方趋势；首次安装且尚无官方趋势时，才使用 rollout 日志中的 `last_token_usage.total_tokens` 作为兼容回退。应用不会自行读取 `auth.json`，登录状态由 Codex 自带程序管理。
 
 解析后的展示快照优先写入 App Group 共享缓存：
 
@@ -191,6 +193,7 @@ remaining = 100 - used_percent
 - 递归监听 Codex session 目录变化，发现深层 rollout 日志更新后自动刷新；自动刷新最短间隔为 30 秒，避免连续日志写入放大 CPU 消耗
 - 每分钟做一次轻量日志修改时间探测；如果发现 rollout 文件在上次快照后更新，会立即刷新
 - 点击桌面小组件会唤醒菜单栏应用并触发一次手动刷新
+- token 趋势在检测到 Codex 活动后最多每 60 秒查询一次官方汇总；空闲时降频为每 5 分钟，查询失败不会覆盖上一次正确趋势
 - 只扫描近 5 天趋势相关日志，以及最近 7 天写入过的长会话日志；这样旧会话里的近 5 日数据不会在 24 小时后从趋势中消失
 - 日志文件未变化时直接复用缓存；文件增长时只解析新增字节，遇到未写完的 JSONL 尾行会等待补全，文件被替换或截断时自动回退全量解析
 - 写入新快照后只请求刷新 `CodexQuotaWidget` 对应 timeline，避免重复刷新无关 Widget
@@ -202,6 +205,13 @@ remaining = 100 - used_percent
 一般情况下等待 30-60 秒即可看到更新。如果小组件看起来卡住，可以点击小组件触发一次手动刷新；如果仍然没有变化，可以移除小组件后重新添加。
 
 ## 更新日志
+
+### v1.0.24
+
+- token 趋势改为直接复用 Codex 自带 `account/usage/read` 的官方 `dailyUsageBuckets`，修复多通道日志累加造成的数值偏大
+- 官方用量暂时不可用时保留上一次正确趋势，首次安装才回退到 rollout 日志，避免图表来回跳动
+- 活跃时最多每 60 秒查询一次账户用量，空闲时每 5 分钟，兼顾更新速度与能耗
+- 新增官方响应解析、5 日日期对齐和趋势不回退测试
 
 ### v1.0.23
 

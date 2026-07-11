@@ -37,6 +37,8 @@ struct CodexQuotaCoreChecks {
         try checks.collectorHandlesMissingRateLimitData()
         try checks.parserHandlesPayloadRateLimitsWithNullInfo()
         try checks.collectorIgnoresMalformedLinesAndReportsEmptyData()
+        try checks.accountUsageBuildsCanonicalFiveDayTrend()
+        try checks.accountUsageTrendDoesNotRegressOnTransientResponse()
         try checks.snapshotPreservesPreviousValuesWhenRefreshIsUnreliable()
         try checks.snapshotAcceptsQuotaResetAfterPreviousWindowExpired()
         try checks.snapshotPreservesOnlySuspiciousLimit()
@@ -284,6 +286,55 @@ struct CodexQuotaCoreChecks {
         try check(snapshot.status == .empty, "bad-only logs should be empty")
         try check(snapshot.source.scannedFileCount == 1, "bad-only scanned file count mismatch")
         try check(snapshot.source.parsedEventCount == 0, "bad-only parsed event count mismatch")
+    }
+
+    func accountUsageBuildsCanonicalFiveDayTrend() throws {
+        let response = """
+        {"id":2,"result":{"summary":{"lifetimeTokens":130000000},"dailyUsageBuckets":[{"startDate":"2026-07-07","tokens":10000000},{"startDate":"2026-07-08","tokens":20000000},{"startDate":"2026-07-09","tokens":70000000},{"startDate":"2026-07-10","tokens":30000000}]}}
+        """
+        let usage = try require(
+            try CodexAccountUsage.parseRPCResponse(Data(response.utf8), requestID: 2),
+            "expected account usage response"
+        )
+        let trend = usage.fiveDayTrend(
+            now: date("2026-07-11T04:00:00.000Z"),
+            calendar: utcCalendar
+        )
+
+        try check(trend.map(\.dayKey) == ["2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11"], "account usage day keys mismatch")
+        try check(trend.map(\.tokens) == [10_000_000, 20_000_000, 70_000_000, 30_000_000, 0], "canonical token buckets mismatch")
+    }
+
+    func accountUsageTrendDoesNotRegressOnTransientResponse() throws {
+        let previous = QuotaSnapshot(
+            updatedAt: date("2026-07-11T04:00:00.000Z"),
+            status: .ready,
+            limits: QuotaLimit.defaultLimits(),
+            trend: [
+                DailyTokenUsage(dayKey: "2026-07-09", label: "07-09", tokens: 70_000_000),
+                DailyTokenUsage(dayKey: "2026-07-10", label: "07-10", tokens: 30_000_000)
+            ],
+            dailyAverageTokens: 50_000_000,
+            source: SnapshotSource(
+                rootPath: "~/.codex",
+                scannedFileCount: 10,
+                parsedEventCount: 100,
+                latestEventAt: date("2026-07-11T03:59:00.000Z"),
+                generatedBy: CodexAccountUsageConstants.generatedBy
+            )
+        )
+        let current = QuotaSnapshot.placeholder(now: date("2026-07-11T04:01:00.000Z"))
+            .replacingTrend(
+                with: [
+                    DailyTokenUsage(dayKey: "2026-07-09", label: "07-09", tokens: 60_000_000),
+                    DailyTokenUsage(dayKey: "2026-07-10", label: "07-10", tokens: 40_000_000)
+                ],
+                generatedBy: CodexAccountUsageConstants.generatedBy,
+                preservingNondecreasingValuesFrom: previous
+            )
+
+        try check(current.trend.map(\.tokens) == [70_000_000, 40_000_000], "canonical trend should not regress")
+        try check(current.dailyAverageTokens == 55_000_000, "canonical daily average should use stabilized values")
     }
 
     func snapshotPreservesPreviousValuesWhenRefreshIsUnreliable() throws {

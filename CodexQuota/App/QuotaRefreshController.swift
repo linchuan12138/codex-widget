@@ -12,6 +12,7 @@ final class QuotaRefreshController: ObservableObject {
 
     private let folderAccess = FolderAccessManager()
     private let collector = CodexQuotaCollector(eventCache: RolloutParsedEventCache())
+    private let accountUsageClient = CodexAccountUsageClient()
     private let activityScanner = RolloutLogScanner()
     private let store = QuotaSnapshotStore.defaultStore()
     private let logger = Logger(subsystem: "com.guohuaz.CodexQuota", category: "Refresh")
@@ -19,18 +20,26 @@ final class QuotaRefreshController: ObservableObject {
     private let activeRefreshInterval: TimeInterval = 60
     private let idleRefreshInterval: TimeInterval = 15 * 60
     private let activeEventWindow: TimeInterval = 5 * 60
+    private let accountUsageActiveRefreshInterval: TimeInterval = 60
+    private let accountUsageIdleRefreshInterval: TimeInterval = 5 * 60
     private let watcherDebounceSeconds: Duration = .seconds(5)
     private let watcherMinimumRefreshInterval: TimeInterval = 30
     private var timer: Timer?
     private var watchers: [FolderWatcher] = []
     private var watchedDirectoryPaths = Set<String>()
     private var pendingRefreshTask: Task<Void, Never>?
+    private var lastAccountUsageAttemptAt: Date?
+    private var lastAccountUsageEventAt: Date?
 
     init() {
         let loadedSnapshot = try? store.load().markingStaleIfNeeded()
         snapshot = loadedSnapshot ?? .placeholder()
         codexFolderURL = folderAccess.resolvedCodexFolder()
         launchAtLoginEnabled = LaunchAtLoginManager.isEnabled
+        if snapshot.source.generatedBy == CodexAccountUsageConstants.generatedBy {
+            lastAccountUsageAttemptAt = snapshot.updatedAt
+            lastAccountUsageEventAt = snapshot.source.latestEventAt
+        }
         start()
     }
 
@@ -76,10 +85,12 @@ final class QuotaRefreshController: ObservableObject {
         }
 
         let collector = collector
+        let now = Date()
         let collected = await Task.detached(priority: .utility) {
-            collector.collect(from: url)
+            collector.collect(from: url, now: now)
         }.value
-        let stableSnapshot = collected.preservingStableValues(from: snapshot)
+        let enrichedSnapshot = await applyingAccountUsageTrend(to: collected, now: now)
+        let stableSnapshot = enrichedSnapshot.preservingStableValues(from: snapshot, now: now)
         logger.info("Collected snapshot status=\(collected.status.rawValue, privacy: .public) stableStatus=\(stableSnapshot.status.rawValue, privacy: .public) files=\(collected.source.scannedFileCount) events=\(collected.source.parsedEventCount)")
 
         do {
@@ -99,6 +110,71 @@ final class QuotaRefreshController: ObservableObject {
 
     private func reloadWidgetTimelines() {
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
+    }
+
+    private func applyingAccountUsageTrend(to collected: QuotaSnapshot, now: Date) async -> QuotaSnapshot {
+        let previousHasAccountUsage = snapshot.source.generatedBy == CodexAccountUsageConstants.generatedBy
+        guard shouldRefreshAccountUsage(for: collected, now: now) else {
+            return previousHasAccountUsage
+                ? collected.replacingTrend(
+                    with: snapshot.trend,
+                    generatedBy: CodexAccountUsageConstants.generatedBy
+                )
+                : collected
+        }
+
+        lastAccountUsageAttemptAt = now
+        let client = accountUsageClient
+        do {
+            let usage = try await Task.detached(priority: .utility) {
+                try client.fetch()
+            }.value
+            let canonicalTrend = usage.fiveDayTrend(now: now)
+            if usage.dailyUsageBuckets.isEmpty,
+               (snapshot.trend.contains { $0.tokens > 0 } || collected.trend.contains { $0.tokens > 0 }) {
+                throw CodexAccountUsageError.invalidResponse
+            }
+
+            lastAccountUsageEventAt = collected.source.latestEventAt
+            let previous = previousHasAccountUsage ? snapshot : nil
+            let updated = collected.replacingTrend(
+                with: canonicalTrend,
+                generatedBy: CodexAccountUsageConstants.generatedBy,
+                preservingNondecreasingValuesFrom: previous
+            )
+            logger.info("Applied Codex account token usage with \(usage.dailyUsageBuckets.count) daily buckets")
+            return updated
+        } catch {
+            logger.warning("Codex account usage unavailable; retaining safe trend fallback: \(error.localizedDescription, privacy: .public)")
+            return previousHasAccountUsage
+                ? collected.replacingTrend(
+                    with: snapshot.trend,
+                    generatedBy: CodexAccountUsageConstants.generatedBy
+                )
+                : collected
+        }
+    }
+
+    private func shouldRefreshAccountUsage(for collected: QuotaSnapshot, now: Date) -> Bool {
+        guard let lastAttemptAt = lastAccountUsageAttemptAt else {
+            return true
+        }
+
+        let elapsed = now.timeIntervalSince(lastAttemptAt)
+        if elapsed >= accountUsageIdleRefreshInterval {
+            return true
+        }
+
+        guard elapsed >= accountUsageActiveRefreshInterval,
+              let latestEventAt = collected.source.latestEventAt
+        else {
+            return false
+        }
+
+        guard let lastEventAt = lastAccountUsageEventAt else {
+            return true
+        }
+        return latestEventAt > lastEventAt
     }
 
     private func shouldRunScheduledRefresh(now: Date) -> Bool {

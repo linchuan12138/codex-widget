@@ -20,6 +20,7 @@
 		10000000000000000000010B /* CodexQuotaCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000025 /* CodexQuotaCollector.swift */; };
 		10000000000000000000010C /* QuotaSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000026 /* QuotaSnapshotStore.swift */; };
 		10000000000000000000010F /* RolloutParsedEventCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000027 /* RolloutParsedEventCache.swift */; };
+		100000000000000000000110 /* CodexAccountUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000028 /* CodexAccountUsage.swift */; };
 		10000000000000000000010D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000009 /* Assets.xcassets */; };
 		10000000000000000000010E /* CodexQuotaWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 100000000000000000000042 /* CodexQuotaWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		100000000000000000000201 /* CodexQuotaWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000031 /* CodexQuotaWidget.swift */; };
@@ -75,6 +76,7 @@
 		100000000000000000000025 /* CodexQuotaCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexQuotaCollector.swift; sourceTree = "<group>"; };
 		100000000000000000000026 /* QuotaSnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaSnapshotStore.swift; sourceTree = "<group>"; };
 		100000000000000000000027 /* RolloutParsedEventCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolloutParsedEventCache.swift; sourceTree = "<group>"; };
+		100000000000000000000028 /* CodexAccountUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexAccountUsage.swift; sourceTree = "<group>"; };
 		100000000000000000000031 /* CodexQuotaWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexQuotaWidget.swift; sourceTree = "<group>"; };
 		100000000000000000000032 /* QuotaWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaWidgetView.swift; sourceTree = "<group>"; };
 		100000000000000000000033 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -157,6 +159,7 @@
 				100000000000000000000024 /* RolloutLogScanner.swift */,
 				100000000000000000000025 /* CodexQuotaCollector.swift */,
 				100000000000000000000027 /* RolloutParsedEventCache.swift */,
+				100000000000000000000028 /* CodexAccountUsage.swift */,
 				100000000000000000000026 /* QuotaSnapshotStore.swift */,
 			);
 			path = Sources/CodexQuotaCore;
@@ -283,6 +286,7 @@
 				10000000000000000000010A /* RolloutLogScanner.swift in Sources */,
 				10000000000000000000010B /* CodexQuotaCollector.swift in Sources */,
 				10000000000000000000010F /* RolloutParsedEventCache.swift in Sources */,
+				100000000000000000000110 /* CodexAccountUsage.swift in Sources */,
 				10000000000000000000010C /* QuotaSnapshotStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -393,7 +397,7 @@
 				CODE_SIGN_ENTITLEMENTS = CodexQuota/CodexQuota.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -404,7 +408,7 @@
 					"@executable_path/../PlugIns",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0.23;
+				MARKETING_VERSION = 1.0.24;
 				PRODUCT_BUNDLE_IDENTIFIER = com.guohuaz.CodexQuota;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
@@ -417,7 +421,7 @@
 				CODE_SIGN_ENTITLEMENTS = CodexQuota/CodexQuota.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -428,7 +432,7 @@
 					"@executable_path/../PlugIns",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0.23;
+				MARKETING_VERSION = 1.0.24;
 				PRODUCT_BUNDLE_IDENTIFIER = com.guohuaz.CodexQuota;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
@@ -440,7 +444,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = CodexQuotaWidget/CodexQuotaWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CodexQuotaWidget/Info.plist;
@@ -450,7 +454,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0.23;
+				MARKETING_VERSION = 1.0.24;
 				PRODUCT_BUNDLE_IDENTIFIER = com.guohuaz.CodexQuota.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -463,7 +467,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = CodexQuotaWidget/CodexQuotaWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CodexQuotaWidget/Info.plist;
@@ -473,7 +477,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0.23;
+				MARKETING_VERSION = 1.0.24;
 				PRODUCT_BUNDLE_IDENTIFIER = com.guohuaz.CodexQuota.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

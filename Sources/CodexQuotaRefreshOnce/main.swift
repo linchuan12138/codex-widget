@@ -6,7 +6,13 @@ import Foundation
 struct CodexQuotaRefreshOnce {
     static func main() throws {
         let root = codexRoot()
-        let snapshot = CodexQuotaCollector().collect(from: root)
+        var snapshot = CodexQuotaCollector().collect(from: root)
+        if let accountUsage = try? CodexAccountUsageClient().fetch() {
+            snapshot = snapshot.replacingTrend(
+                with: accountUsage.fiveDayTrend(),
+                generatedBy: CodexAccountUsageConstants.generatedBy
+            )
+        }
         try QuotaSnapshotStore.defaultStore().save(snapshot)
 
         let primary = snapshot.limits.first { $0.id == "primary" }?.remainingPercent

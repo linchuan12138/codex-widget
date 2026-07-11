@@ -80,6 +80,28 @@ public struct QuotaSnapshot: Codable, Equatable, Sendable {
         return copy
     }
 
+    public func replacingTrend(
+        with newTrend: [DailyTokenUsage],
+        generatedBy: String,
+        preservingNondecreasingValuesFrom previous: QuotaSnapshot? = nil
+    ) -> QuotaSnapshot {
+        let previousTokens = (previous?.trend ?? []).reduce(into: [String: Int]()) { values, point in
+            values[point.dayKey] = max(values[point.dayKey, default: 0], point.tokens)
+        }
+        var copy = self
+        copy.trend = newTrend.map { point in
+            guard let previousValue = previousTokens[point.dayKey], previousValue > point.tokens else {
+                return point
+            }
+            return DailyTokenUsage(dayKey: point.dayKey, label: point.label, tokens: previousValue)
+        }
+        copy.dailyAverageTokens = copy.trend.isEmpty
+            ? 0
+            : copy.trend.reduce(0) { $0 + $1.tokens } / copy.trend.count
+        copy.source.generatedBy = generatedBy
+        return copy
+    }
+
     public var hasDisplayableQuotaData: Bool {
         hasDisplayableLimitData || trend.contains { $0.tokens > 0 }
     }
