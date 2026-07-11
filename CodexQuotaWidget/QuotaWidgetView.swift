@@ -274,10 +274,11 @@ private struct WidgetTrendChart: View {
                         if index == points.startIndex {
                             path.move(to: CGPoint(x: x, y: y))
                         } else {
+                            let previousY = yForTokens(points[index - 1].tokens)
                             path.addCurve(
                                 to: CGPoint(x: x, y: y),
-                                control1: CGPoint(x: x - step * 0.45, y: y),
-                                control2: CGPoint(x: x - step * 0.55, y: y)
+                                control1: CGPoint(x: x - step * 0.55, y: previousY),
+                                control2: CGPoint(x: x - step * 0.45, y: y)
                             )
                         }
                     }

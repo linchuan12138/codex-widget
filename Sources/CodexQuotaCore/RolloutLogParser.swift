@@ -4,6 +4,7 @@ public struct RolloutTokenEvent: Equatable, Sendable {
     public var timestamp: Date
     public var lastTotalTokens: Int
     public var cumulativeTotalTokens: Int
+    public var sessionIdentifier: String?
     public var limitID: String?
     public var primary: RolloutRateLimitWindow?
     public var secondary: RolloutRateLimitWindow?
@@ -12,6 +13,7 @@ public struct RolloutTokenEvent: Equatable, Sendable {
         timestamp: Date,
         lastTotalTokens: Int,
         cumulativeTotalTokens: Int,
+        sessionIdentifier: String? = nil,
         limitID: String? = nil,
         primary: RolloutRateLimitWindow?,
         secondary: RolloutRateLimitWindow?
@@ -19,6 +21,7 @@ public struct RolloutTokenEvent: Equatable, Sendable {
         self.timestamp = timestamp
         self.lastTotalTokens = max(0, lastTotalTokens)
         self.cumulativeTotalTokens = max(0, cumulativeTotalTokens)
+        self.sessionIdentifier = sessionIdentifier
         self.limitID = limitID
         self.primary = primary
         self.secondary = secondary
@@ -26,7 +29,7 @@ public struct RolloutTokenEvent: Equatable, Sendable {
 
     public var duplicateKey: String {
         let milliseconds = Int((timestamp.timeIntervalSince1970 * 1_000).rounded())
-        return "\(milliseconds)|\(lastTotalTokens)|\(cumulativeTotalTokens)|\(limitID ?? "")"
+        return "\(sessionIdentifier ?? "")|\(milliseconds)|\(lastTotalTokens)|\(cumulativeTotalTokens)|\(limitID ?? "")"
     }
 }
 
@@ -40,6 +43,11 @@ public struct RolloutRateLimitWindow: Equatable, Sendable {
         self.windowMinutes = windowMinutes
         self.resetsAt = resetsAt
     }
+}
+
+struct RolloutFileChunk: Sendable {
+    var events: [RolloutTokenEvent]
+    var processedByteCount: Int
 }
 
 public enum RolloutLogParser {
@@ -84,7 +92,37 @@ public enum RolloutLogParser {
     }
 
     public static func parseFile(at url: URL) -> [RolloutTokenEvent] {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
+        parseFileChunk(at: url, fromOffset: 0)?.events ?? []
+    }
+
+    static func parseFileChunk(at url: URL, fromOffset: Int) -> RolloutFileChunk? {
+        guard fromOffset >= 0,
+              let handle = try? FileHandle(forReadingFrom: url)
+        else {
+            return nil
+        }
+        defer { try? handle.close() }
+
+        do {
+            try handle.seek(toOffset: UInt64(fromOffset))
+            let data = try handle.readToEnd() ?? Data()
+            let completeLength = completePrefixLength(in: data)
+            guard completeLength > 0 else {
+                return RolloutFileChunk(events: [], processedByteCount: fromOffset)
+            }
+
+            let completeData = Data(data.prefix(completeLength))
+            return RolloutFileChunk(
+                events: parseData(completeData),
+                processedByteCount: fromOffset + completeLength
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    private static func parseData(_ data: Data) -> [RolloutTokenEvent] {
+        guard !data.isEmpty else {
             return []
         }
 
@@ -108,6 +146,31 @@ public enum RolloutLogParser {
         }
 
         return events
+    }
+
+    private static func completePrefixLength(in data: Data) -> Int {
+        guard !data.isEmpty else {
+            return 0
+        }
+
+        let lastLineBreak = data.lastIndex { byte in
+            byte == 10 || byte == 13
+        }
+        let completedThroughLineBreak = lastLineBreak.map {
+            data.distance(from: data.startIndex, to: data.index(after: $0))
+        } ?? 0
+
+        guard completedThroughLineBreak < data.count else {
+            return data.count
+        }
+
+        let trailingStart = data.index(data.startIndex, offsetBy: completedThroughLineBreak)
+        let trailingData = Data(data[trailingStart..<data.endIndex])
+        if (try? JSONSerialization.jsonObject(with: trailingData)) != nil {
+            return data.count
+        }
+
+        return completedThroughLineBreak
     }
 
     private static func lineStartIndex(containing index: Data.Index, in data: Data) -> Data.Index {
@@ -261,85 +324,5 @@ public enum RolloutLogParser {
         }
 
         return nil
-    }
-}
-
-private struct RolloutEnvelope: Decodable {
-    var timestamp: Date
-    var type: String
-    var payload: RolloutPayload
-    var rateLimits: RolloutRateLimits?
-
-    enum CodingKeys: String, CodingKey {
-        case timestamp
-        case type
-        case payload
-        case rateLimits = "rate_limits"
-    }
-}
-
-private struct RolloutPayload: Decodable {
-    var type: String
-    var info: RolloutTokenInfo?
-    var rateLimits: RolloutRateLimits?
-
-    enum CodingKeys: String, CodingKey {
-        case type
-        case info
-        case rateLimits = "rate_limits"
-    }
-}
-
-private struct RolloutTokenInfo: Decodable {
-    var totalTokenUsage: RolloutTokenUsage
-    var lastTokenUsage: RolloutTokenUsage
-
-    enum CodingKeys: String, CodingKey {
-        case totalTokenUsage = "total_token_usage"
-        case lastTokenUsage = "last_token_usage"
-    }
-}
-
-private struct RolloutTokenUsage: Decodable {
-    var totalTokens: Int
-
-    enum CodingKeys: String, CodingKey {
-        case totalTokens = "total_tokens"
-    }
-}
-
-private struct RolloutRateLimits: Decodable {
-    var limitID: String?
-    var primary: RolloutRateLimitWindowPayload?
-    var secondary: RolloutRateLimitWindowPayload?
-
-    enum CodingKeys: String, CodingKey {
-        case limitID = "limit_id"
-        case primary
-        case secondary
-    }
-}
-
-private struct RolloutRateLimitWindowPayload: Decodable {
-    var usedPercent: Double
-    var windowMinutes: Int
-    var resetsAt: Date?
-
-    enum CodingKeys: String, CodingKey {
-        case usedPercent = "used_percent"
-        case windowMinutes = "window_minutes"
-        case resetsAt = "resets_at"
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        usedPercent = try container.decode(Double.self, forKey: .usedPercent)
-        windowMinutes = try container.decode(Int.self, forKey: .windowMinutes)
-
-        if let resetSeconds = try container.decodeIfPresent(Double.self, forKey: .resetsAt) {
-            resetsAt = Date(timeIntervalSince1970: resetSeconds)
-        } else {
-            resetsAt = nil
-        }
     }
 }

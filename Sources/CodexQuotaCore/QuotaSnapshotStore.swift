@@ -22,6 +22,16 @@ public struct QuotaSnapshotStore: Sendable {
     public static func defaultSnapshotURLs(fileManager: FileManager = .default) -> [URL] {
         var urls: [URL] = []
 
+        if let groupContainer = fileManager.containerURL(
+            forSecurityApplicationGroupIdentifier: QuotaConstants.appGroupIdentifier
+        ) {
+            urls.append(groupContainer
+                .appendingPathComponent("Library/Application Support/\(QuotaConstants.supportDirectoryName)", isDirectory: true)
+                .appendingPathComponent(QuotaConstants.snapshotFileName))
+            urls.append(groupContainer.appendingPathComponent(QuotaConstants.snapshotFileName))
+        }
+
+        // Keep the widget-container location as a compatibility mirror for existing local installs.
         urls.append(realHomeDirectory()
             .appendingPathComponent("Library/Containers/\(QuotaConstants.widgetBundleIdentifier)/Data/Library/Application Support/\(QuotaConstants.supportDirectoryName)", isDirectory: true)
             .appendingPathComponent(QuotaConstants.snapshotFileName))
@@ -38,16 +48,28 @@ public struct QuotaSnapshotStore: Sendable {
 
     public func load() throws -> QuotaSnapshot {
         var lastError: Error?
+        var newestSnapshot: QuotaSnapshot?
 
         for url in snapshotURLs {
             do {
                 let data = try Data(contentsOf: url)
                 let decoder = JSONDecoder()
                 decoder.dateDecodingStrategy = .iso8601
-                return try decoder.decode(QuotaSnapshot.self, from: data)
+                let snapshot = try decoder.decode(QuotaSnapshot.self, from: data)
+                if let currentNewest = newestSnapshot {
+                    if snapshot.updatedAt > currentNewest.updatedAt {
+                        newestSnapshot = snapshot
+                    }
+                } else {
+                    newestSnapshot = snapshot
+                }
             } catch {
                 lastError = error
             }
+        }
+
+        if let newestSnapshot {
+            return newestSnapshot
         }
 
         throw lastError ?? CocoaError(.fileNoSuchFile)

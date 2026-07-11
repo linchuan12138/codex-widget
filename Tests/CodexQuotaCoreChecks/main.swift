@@ -31,6 +31,7 @@ struct CodexQuotaCoreChecks {
         let checks = CodexQuotaCoreChecks()
         try checks.parseTokenCountLineWithRateLimits()
         try checks.collectorBuildsFiveDayTrendAndDeduplicatesArchivedCopy()
+        try checks.collectorKeepsIdenticalEventsFromDifferentSessions()
         try checks.collectorPrefersCodexRateLimitOverModelSpecificLimit()
         try checks.collectorTrendUsesPrimaryQuotaChannelWithFallbacks()
         try checks.collectorHandlesMissingRateLimitData()
@@ -40,13 +41,14 @@ struct CodexQuotaCoreChecks {
         try checks.snapshotAcceptsQuotaResetAfterPreviousWindowExpired()
         try checks.snapshotPreservesOnlySuspiciousLimit()
         try checks.scannerKeepsRecentHistoryFromLongRunningSessions()
+        try checks.parsedEventCacheHandlesPartialAppendsAndFileReplacement()
         try checks.resetLabelUsesTimeTodayAndDateForLaterDay()
         try checks.snapshotStoreWritesAndLoadsMirrorURLs()
         print("CodexQuotaCoreChecks passed")
     }
 
     func parseTokenCountLineWithRateLimits() throws {
-        let line = tokenLine(
+        let line = try tokenLine(
             timestamp: "2026-06-13T04:31:44.529Z",
             lastTotal: 25_314,
             cumulativeTotal: 25_314,
@@ -66,25 +68,27 @@ struct CodexQuotaCoreChecks {
 
     func collectorBuildsFiveDayTrendAndDeduplicatesArchivedCopy() throws {
         let root = try makeTemporaryCodexRoot()
-        let active = tokenLine(timestamp: "2026-06-09T08:00:00.000Z", lastTotal: 100, cumulativeTotal: 100)
+        let filename = "rollout-2026-06-09T08-00-00-11111111-1111-1111-1111-111111111111.jsonl"
+        let active = try tokenLine(timestamp: "2026-06-09T08:00:00.000Z", lastTotal: 100, cumulativeTotal: 100)
             + "\n"
-            + tokenLine(timestamp: "2026-06-10T08:00:00.000Z", lastTotal: 200, cumulativeTotal: 300)
+            + (try tokenLine(timestamp: "2026-06-10T08:00:00.000Z", lastTotal: 200, cumulativeTotal: 300))
             + "\n"
-            + tokenLine(
+            + (try tokenLine(
                 timestamp: "2026-06-13T08:00:00.000Z",
                 lastTotal: 300,
                 cumulativeTotal: 600,
                 primaryUsed: 42,
                 secondaryUsed: 11
-            )
-        try writeFile(root: root, path: "sessions/2026/06/13/rollout-current.jsonl", contents: active)
+            ))
+        try writeFile(root: root, path: "sessions/2026/06/13/\(filename)", contents: active)
 
-        let duplicate = tokenLine(timestamp: "2026-06-10T08:00:00.000Z", lastTotal: 200, cumulativeTotal: 300)
-        try writeFile(root: root, path: "archived_sessions/rollout-archived.jsonl", contents: duplicate)
+        let duplicate = try tokenLine(timestamp: "2026-06-10T08:00:00.000Z", lastTotal: 200, cumulativeTotal: 300)
+        try writeFile(root: root, path: "archived_sessions/\(filename)", contents: duplicate)
 
         let snapshot = CodexQuotaCollector().collect(from: root, now: date("2026-06-13T12:00:00.000Z"), calendar: utcCalendar)
 
         try check(snapshot.status == .ready, "snapshot should be ready")
+        try check(snapshot.source.rootPath == root.lastPathComponent, "snapshot source should not expose an absolute user path")
         try check(snapshot.source.scannedFileCount == 2, "scanned file count mismatch")
         try check(snapshot.source.parsedEventCount == 3, "parsed event count mismatch")
         try check(snapshot.limits[0].label == "5小时", "primary label mismatch")
@@ -102,10 +106,41 @@ struct CodexQuotaCoreChecks {
         try check(snapshot.dailyAverageTokens == 120, "daily average mismatch")
     }
 
+    func collectorKeepsIdenticalEventsFromDifferentSessions() throws {
+        let root = try makeTemporaryCodexRoot()
+        let event = try tokenLine(
+            timestamp: "2026-06-13T08:00:00.000Z",
+            lastTotal: 100,
+            cumulativeTotal: 100,
+            primaryUsed: 42,
+            secondaryUsed: 11
+        )
+
+        try writeFile(
+            root: root,
+            path: "sessions/2026/06/13/rollout-2026-06-13T08-00-00-11111111-1111-1111-1111-111111111111.jsonl",
+            contents: event
+        )
+        try writeFile(
+            root: root,
+            path: "sessions/2026/06/13/rollout-2026-06-13T08-00-00-22222222-2222-2222-2222-222222222222.jsonl",
+            contents: event
+        )
+
+        let snapshot = CodexQuotaCollector().collect(
+            from: root,
+            now: date("2026-06-13T12:00:00.000Z"),
+            calendar: utcCalendar
+        )
+
+        try check(snapshot.source.parsedEventCount == 2, "distinct sessions should keep identical token events")
+        try check(snapshot.trend.last?.tokens == 200, "distinct session token usage should be additive")
+    }
+
     func collectorPrefersCodexRateLimitOverModelSpecificLimit() throws {
         let root = try makeTemporaryCodexRoot()
         let timestamp = "2026-06-13T08:00:00.000Z"
-        let contents = tokenLine(
+        let contents = try tokenLine(
             timestamp: timestamp,
             lastTotal: 300,
             cumulativeTotal: 600,
@@ -114,14 +149,14 @@ struct CodexQuotaCoreChecks {
             limitID: "codex_bengalfox"
         )
             + "\n"
-            + tokenLine(
+            + (try tokenLine(
                 timestamp: timestamp,
                 lastTotal: 300,
                 cumulativeTotal: 600,
                 primaryUsed: 42,
                 secondaryUsed: 11,
                 limitID: "codex"
-            )
+            ))
 
         try writeFile(root: root, path: "sessions/2026/06/13/rollout-current.jsonl", contents: contents)
 
@@ -136,47 +171,47 @@ struct CodexQuotaCoreChecks {
 
     func collectorTrendUsesPrimaryQuotaChannelWithFallbacks() throws {
         let root = try makeTemporaryCodexRoot()
-        let contents = tokenLine(
+        let contents = try tokenLine(
             timestamp: "2026-06-09T08:00:00.000Z",
             lastTotal: 50,
             cumulativeTotal: 50,
             limitID: "codex"
         )
             + "\n"
-            + tokenLine(
+            + (try tokenLine(
                 timestamp: "2026-06-09T09:00:00.000Z",
                 lastTotal: 120,
                 cumulativeTotal: 170,
                 limitID: "codex_bengalfox"
-            )
+            ))
             + "\n"
-            + tokenLine(
+            + (try tokenLine(
                 timestamp: "2026-06-10T08:00:00.000Z",
                 lastTotal: 40,
                 cumulativeTotal: 210,
                 limitID: "codex_bengalfox"
-            )
+            ))
             + "\n"
-            + tokenLine(
+            + (try tokenLine(
                 timestamp: "2026-06-10T09:00:00.000Z",
                 lastTotal: 20,
                 cumulativeTotal: 230,
                 limitID: "premium"
-            )
+            ))
             + "\n"
-            + tokenLine(
+            + (try tokenLine(
                 timestamp: "2026-06-11T08:00:00.000Z",
                 lastTotal: 70,
                 cumulativeTotal: 300,
                 includeRateLimits: false
-            )
+            ))
             + "\n"
-            + tokenLine(
+            + (try tokenLine(
                 timestamp: "2026-06-11T09:00:00.000Z",
                 lastTotal: 90,
                 cumulativeTotal: 390,
                 limitID: "codex_bengalfox"
-            )
+            ))
 
         try writeFile(root: root, path: "sessions/2026/06/11/rollout-channels.jsonl", contents: contents)
 
@@ -198,7 +233,7 @@ struct CodexQuotaCoreChecks {
         try writeFile(
             root: root,
             path: "sessions/2026/06/13/rollout-no-rate.jsonl",
-            contents: tokenLine(timestamp: "2026-06-13T08:00:00.000Z", lastTotal: 123, cumulativeTotal: 123, includeRateLimits: false)
+            contents: try tokenLine(timestamp: "2026-06-13T08:00:00.000Z", lastTotal: 123, cumulativeTotal: 123, includeRateLimits: false)
         )
 
         let snapshot = CodexQuotaCollector().collect(from: root, now: date("2026-06-13T12:00:00.000Z"), calendar: utcCalendar)
@@ -231,8 +266,8 @@ struct CodexQuotaCoreChecks {
                 ]
             ]
         ]
-        let data = try! JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
-        let line = String(data: data, encoding: .utf8)!
+        let data = try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
+        let line = try require(String(data: data, encoding: .utf8), "expected UTF-8 token fixture")
         let event = try require(RolloutLogParser.parseLine(line), "expected payload rate limit event")
 
         try check(event.lastTotalTokens == 0, "null info should not add tokens")
@@ -380,6 +415,33 @@ struct CodexQuotaCoreChecks {
         try check(!paths.contains { $0.contains("rollout-2026-05-10T08-00-00-stale.jsonl") }, "stale old rollout should be skipped")
     }
 
+    func parsedEventCacheHandlesPartialAppendsAndFileReplacement() throws {
+        let root = try makeTemporaryCodexRoot()
+        let path = "sessions/2026/06/13/rollout-cache.jsonl"
+        let url = root.appendingPathComponent(path)
+        let first = try tokenLine(timestamp: "2026-06-13T08:00:00.000Z", lastTotal: 100, cumulativeTotal: 100)
+        let second = try tokenLine(timestamp: "2026-06-13T09:00:00.000Z", lastTotal: 200, cumulativeTotal: 300)
+        let replacement = try tokenLine(timestamp: "2026-06-13T10:00:00.000Z", lastTotal: 400, cumulativeTotal: 400)
+        let splitIndex = second.index(second.startIndex, offsetBy: second.count / 2)
+        let cache = RolloutParsedEventCache()
+
+        try writeFile(root: root, path: path, contents: first + "\n")
+        try check(cache.events(for: url).map(\.lastTotalTokens) == [100], "initial cache parse mismatch")
+
+        try appendFile(url: url, contents: String(second[..<splitIndex]))
+        try check(cache.events(for: url).map(\.lastTotalTokens) == [100], "partial appended line should not be parsed")
+
+        try appendFile(url: url, contents: String(second[splitIndex...]) + "\n")
+        let completedTokens = cache.events(for: url).map(\.lastTotalTokens)
+        try check(
+            completedTokens == [100, 200],
+            "completed appended line should be parsed once; got \(completedTokens)"
+        )
+
+        try replacement.write(to: url, atomically: true, encoding: .utf8)
+        try check(cache.events(for: url).map(\.lastTotalTokens) == [400], "replaced file should be fully reparsed")
+    }
+
     func resetLabelUsesTimeTodayAndDateForLaterDay() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
@@ -415,11 +477,19 @@ struct CodexQuotaCoreChecks {
         try check(FileManager.default.fileExists(atPath: primaryURL.path), "primary snapshot was not written")
         try check(FileManager.default.fileExists(atPath: mirrorURL.path), "mirror snapshot was not written")
 
+        var newerSnapshot = snapshot
+        newerSnapshot.updatedAt = date("2026-06-13T09:00:00.000Z")
+        newerSnapshot.dailyAverageTokens = 150_000_000
+        try QuotaSnapshotStore(snapshotURL: mirrorURL).save(newerSnapshot)
+        let freshest = try store.load()
+        try check(freshest.updatedAt == newerSnapshot.updatedAt, "store should load the newest readable snapshot")
+        try check(freshest.dailyAverageTokens == 150_000_000, "newest mirror data mismatch")
+
         try FileManager.default.removeItem(at: primaryURL)
         let loaded = try store.load()
         try check(loaded.status == .ready, "mirror snapshot should load after primary is missing")
         try check(loaded.limits[0].remainingPercent == 75, "mirror primary remaining mismatch")
-        try check(loaded.dailyAverageTokens == 140_415_700, "mirror daily average mismatch")
+        try check(loaded.dailyAverageTokens == 150_000_000, "mirror daily average mismatch")
     }
 
     private var utcCalendar: Calendar {
@@ -441,6 +511,13 @@ struct CodexQuotaCoreChecks {
         try contents.write(to: url, atomically: true, encoding: .utf8)
     }
 
+    private func appendFile(url: URL, contents: String) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(contents.utf8))
+    }
+
     private func setModificationDate(root: URL, path: String, date: Date) throws {
         let url = root.appendingPathComponent(path)
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
@@ -458,7 +535,7 @@ struct CodexQuotaCoreChecks {
         secondaryUsed: Double? = nil,
         includeRateLimits: Bool = true,
         limitID: String = "codex"
-    ) -> String {
+    ) throws -> String {
         var root: [String: Any] = [
             "timestamp": timestamp,
             "type": "event_msg",
@@ -492,7 +569,10 @@ struct CodexQuotaCoreChecks {
             root["rate_limits"] = rateLimits
         }
 
-        let data = try! JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
-        return String(data: data, encoding: .utf8)!
+        let data = try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
+        guard let line = String(data: data, encoding: .utf8) else {
+            throw CheckFailure.failed("could not encode token fixture as UTF-8")
+        }
+        return line
     }
 }

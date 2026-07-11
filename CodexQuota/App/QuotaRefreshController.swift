@@ -20,8 +20,10 @@ final class QuotaRefreshController: ObservableObject {
     private let idleRefreshInterval: TimeInterval = 15 * 60
     private let activeEventWindow: TimeInterval = 5 * 60
     private let watcherDebounceSeconds: Duration = .seconds(5)
+    private let watcherMinimumRefreshInterval: TimeInterval = 30
     private var timer: Timer?
     private var watchers: [FolderWatcher] = []
+    private var watchedDirectoryPaths = Set<String>()
     private var pendingRefreshTask: Task<Void, Never>?
 
     init() {
@@ -33,6 +35,10 @@ final class QuotaRefreshController: ObservableObject {
     }
 
     func start() {
+        guard timer == nil else {
+            return
+        }
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             Task { @MainActor in
                 self?.logger.info("Initial refresh requested")
@@ -93,7 +99,6 @@ final class QuotaRefreshController: ObservableObject {
 
     private func reloadWidgetTimelines() {
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
-        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func shouldRunScheduledRefresh(now: Date) -> Bool {
@@ -139,6 +144,8 @@ final class QuotaRefreshController: ObservableObject {
             return
         }
         codexFolderURL = selectedURL
+        pendingRefreshTask?.cancel()
+        pendingRefreshTask = nil
         rebuildWatchers()
         Task {
             await refresh()
@@ -160,8 +167,14 @@ final class QuotaRefreshController: ObservableObject {
     }
 
     private func rebuildWatchers() {
-        watchers.removeAll()
         let urls = watchedDirectories()
+        let paths = Set(urls.map { $0.standardizedFileURL.path })
+        guard paths != watchedDirectoryPaths else {
+            return
+        }
+
+        watchers.removeAll()
+        watchedDirectoryPaths = paths
         for url in urls {
             if let watcher = FolderWatcher(url: url, onChange: { [weak self] in
                 Task { @MainActor in
@@ -209,13 +222,27 @@ final class QuotaRefreshController: ObservableObject {
     }
 
     private func scheduleRefreshSoon() {
-        pendingRefreshTask?.cancel()
-        let debounce = watcherDebounceSeconds
+        guard pendingRefreshTask == nil else {
+            return
+        }
+
+        let elapsed = Date().timeIntervalSince(snapshot.updatedAt)
+        let throttleSeconds = max(0, watcherMinimumRefreshInterval - elapsed)
+        let delay = max(watcherDebounceSeconds, .milliseconds(Int64((throttleSeconds * 1_000).rounded(.up))))
         pendingRefreshTask = Task { [weak self] in
-            try? await Task.sleep(for: debounce)
-            guard !Task.isCancelled else { return }
-            self?.rebuildWatchers()
-            await self?.refresh()
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                self?.pendingRefreshTask = nil
+                return
+            }
+
+            guard let self, !Task.isCancelled else {
+                return
+            }
+            self.rebuildWatchers()
+            await self.refresh()
+            self.pendingRefreshTask = nil
         }
     }
 }

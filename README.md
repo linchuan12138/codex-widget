@@ -166,13 +166,20 @@ remaining = 100 - used_percent
 
 近 5 天趋势图使用 `last_token_usage.total_tokens` 按本地自然日聚合，并优先统计与组件主额度一致的 `limit_id = codex` 事件，避免把模型专属额度通道重复混入主趋势。旧版日志没有 `limit_id` 时会自动兼容；某天完全没有主通道事件时，才回退统计当天可用的其他 token 事件。日均 token 消耗基于这 5 天的数据计算。
 
-解析后的展示快照会写入本地缓存：
+解析后的展示快照优先写入 App Group 共享缓存：
 
 ```text
+~/Library/Group Containers/group.com.guohuaz.CodexQuota/Library/Application Support/CodexQuota/quota-snapshot.json
+```
+
+为兼容已经安装的旧版本，还会同步写入：
+
+```text
+~/Library/Group Containers/group.com.guohuaz.CodexQuota/quota-snapshot.json
 ~/Library/Containers/com.guohuaz.CodexQuota.Widget/Data/Library/Application Support/CodexQuota/quota-snapshot.json
 ```
 
-缓存只包含小组件展示需要的数据，不包含账号认证信息。
+缓存只包含小组件展示需要的数据，不包含账号认证信息，也不会保存用户主目录的绝对路径。
 
 ## 刷新机制、WidgetKit 延迟说明
 
@@ -181,11 +188,12 @@ remaining = 100 - used_percent
 - 启动后自动刷新一次
 - 最近 5 分钟有 Codex token 事件时，每 60 秒做一次保底刷新
 - Codex 空闲时降频为每 15 分钟做一次保底检查，避免长时间耗电
-- 递归监听 Codex session 目录变化，发现深层 rollout 日志更新后自动刷新
+- 递归监听 Codex session 目录变化，发现深层 rollout 日志更新后自动刷新；自动刷新最短间隔为 30 秒，避免连续日志写入放大 CPU 消耗
 - 每分钟做一次轻量日志修改时间探测；如果发现 rollout 文件在上次快照后更新，会立即刷新
 - 点击桌面小组件会唤醒菜单栏应用并触发一次手动刷新
-- 只扫描近 5 天趋势相关日志，以及最近 7 天写入过的长会话日志；这样旧会话里的近 5 日数据不会在 24 小时后从趋势中消失，文件未变化时复用解析缓存
-- 写入新快照后调用 `WidgetCenter.reloadAllTimelines()` 请求小组件更新
+- 只扫描近 5 天趋势相关日志，以及最近 7 天写入过的长会话日志；这样旧会话里的近 5 日数据不会在 24 小时后从趋势中消失
+- 日志文件未变化时直接复用缓存；文件增长时只解析新增字节，遇到未写完的 JSONL 尾行会等待补全，文件被替换或截断时自动回退全量解析
+- 写入新快照后只请求刷新 `CodexQuotaWidget` 对应 timeline，避免重复刷新无关 Widget
 
 桌面小组件本身不会直接扫描 `~/.codex`，它只读取菜单栏应用生成的本地缓存。
 
@@ -194,6 +202,15 @@ remaining = 100 - used_percent
 一般情况下等待 30-60 秒即可看到更新。如果小组件看起来卡住，可以点击小组件触发一次手动刷新；如果仍然没有变化，可以移除小组件后重新添加。
 
 ## 更新日志
+
+### v1.0.23
+
+- 为长期会话日志增加增量解析：文件追加时只读取新增字节，显著降低大日志重复扫描的 CPU 和能耗
+- 修复读取到未写完 JSONL 尾行时可能漏掉后续 token 事件的问题，并正确处理文件替换或截断
+- 去重键加入会话身份，避免多个并行 Codex 任务在相同时间产生相同 token 数时被误判为重复
+- 文件监听触发的自动刷新增加 30 秒最短间隔，目录结构未变化时不再重建全部 watcher
+- 共享快照优先使用 App Group，自动同步早期版本使用过的缓存路径，并从多个缓存镜像中读取更新时间最新的一份
+- 快照不再保存用户目录绝对路径；同时修正趋势曲线控制点顺序
 
 ### v1.0.22
 

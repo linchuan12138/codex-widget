@@ -11,8 +11,9 @@ public struct CodexQuotaCollector: Sendable {
 
     public func collect(from codexRoot: URL, now: Date = Date(), calendar: Calendar = .current) -> QuotaSnapshot {
         let rootPath = codexRoot.standardizedFileURL.path
+        let snapshotRootPath = Self.sanitizedRootPath(codexRoot)
         guard FileManager.default.fileExists(atPath: rootPath) else {
-            return .error("找不到 Codex 数据目录", now: now, rootPath: rootPath)
+            return .error("找不到 Codex 数据目录", now: now, rootPath: snapshotRootPath)
         }
 
         let files = scanner.rolloutFiles(in: codexRoot, now: now)
@@ -22,7 +23,10 @@ public struct CodexQuotaCollector: Sendable {
 
         for file in files {
             let parsedEvents = eventCache?.events(for: file) ?? RolloutLogParser.parseFile(at: file)
-            for event in parsedEvents {
+            let sessionIdentifier = Self.sessionIdentifier(for: file)
+            for parsedEvent in parsedEvents {
+                var event = parsedEvent
+                event.sessionIdentifier = event.sessionIdentifier ?? sessionIdentifier
                 guard seen.insert(event.duplicateKey).inserted else {
                     continue
                 }
@@ -32,11 +36,33 @@ public struct CodexQuotaCollector: Sendable {
 
         return QuotaSnapshotBuilder.build(
             events: events,
-            rootPath: rootPath,
+            rootPath: snapshotRootPath,
             scannedFileCount: files.count,
             now: now,
             calendar: calendar
         )
+    }
+
+    private static func sessionIdentifier(for url: URL) -> String? {
+        let filename = url.deletingPathExtension().lastPathComponent
+        guard filename.count >= 36 else {
+            return nil
+        }
+
+        let candidate = String(filename.suffix(36))
+        return UUID(uuidString: candidate)?.uuidString.lowercased()
+    }
+
+    private static func sanitizedRootPath(_ url: URL) -> String {
+        let path = url.standardizedFileURL.path
+        let homePath = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
+        if path == homePath {
+            return "~"
+        }
+        if path.hasPrefix(homePath + "/") {
+            return "~" + path.dropFirst(homePath.count)
+        }
+        return url.lastPathComponent
     }
 }
 
