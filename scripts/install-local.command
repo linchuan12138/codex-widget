@@ -10,6 +10,10 @@ INSTALL_DIR="${HOME}/Applications"
 INSTALLED_APP="${INSTALL_DIR}/${APP_NAME}"
 LEGACY_APP="/Applications/${APP_NAME}"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+PLUGINKIT="/usr/bin/pluginkit"
+BUILT_WIDGET="${BUILD_DIR}/Build/Products/Release/CodexQuotaWidget.appex"
+BUILT_EMBEDDED_WIDGET="${BUILT_APP}/Contents/PlugIns/CodexQuotaWidget.appex"
+INSTALLED_WIDGET="${INSTALLED_APP}/Contents/PlugIns/CodexQuotaWidget.appex"
 
 cd "${ROOT_DIR}"
 
@@ -56,6 +60,12 @@ if [[ -x "${LSREGISTER}" ]]; then
   done
 fi
 
+if [[ -x "${PLUGINKIT}" ]]; then
+  "${PLUGINKIT}" -r "${INSTALLED_WIDGET}" 2>/dev/null || true
+  "${PLUGINKIT}" -r "${BUILT_WIDGET}" 2>/dev/null || true
+  "${PLUGINKIT}" -r "${BUILT_EMBEDDED_WIDGET}" 2>/dev/null || true
+fi
+
 if [[ -d "${LEGACY_APP}" && "${LEGACY_APP}" != "${INSTALLED_APP}" ]]; then
   echo "Removing legacy install at ${LEGACY_APP}..."
   if [[ -x "${LSREGISTER}" ]]; then
@@ -70,12 +80,29 @@ fi
 rm -rf "${INSTALLED_APP}"
 ditto "${BUILT_APP}" "${INSTALLED_APP}"
 
+# Restart the timeline service before registration so the new extension is the
+# first copy it discovers after launch.
+killall chronod 2>/dev/null || true
+sleep 1
+
 if [[ -x "${LSREGISTER}" ]]; then
   echo "Refreshing app and widget registration..."
   "${LSREGISTER}" -f "${INSTALLED_APP}" 2>/dev/null || true
 fi
 
-killall chronod 2>/dev/null || true
+if [[ -x "${PLUGINKIT}" ]]; then
+  if ! "${PLUGINKIT}" -a "${INSTALLED_WIDGET}"; then
+    echo "Widget registration did not respond; retrying..."
+    sleep 2
+    "${PLUGINKIT}" -a "${INSTALLED_WIDGET}"
+  fi
+
+  plugin_record="$("${PLUGINKIT}" -m -A -D -v -i com.guohuaz.CodexQuota.Widget 2>/dev/null || true)"
+  if [[ "${plugin_record}" != *"${INSTALLED_WIDGET}"* ]]; then
+    echo "Widget registration could not be verified. Re-run this installer once."
+    exit 1
+  fi
+fi
 
 echo "Opening Codex Quota..."
 open "${INSTALLED_APP}"

@@ -206,6 +206,12 @@ remaining = 100 - used_percent
 
 ## 更新日志
 
+### v1.0.27
+
+- 修复安装或更新后 WidgetKit 偶发白屏，并在日志中出现 `Unknown extension process` 的问题
+- 调整安装顺序：先重启 timeline 服务，再登记 App 与 Widget 扩展，避免 `chronod` 丢失刚写入的注册状态
+- 显式移除构建目录中的临时 Widget 登记，只保留 `~/Applications/CodexQuota.app` 内的正式扩展
+
 ### v1.0.26
 
 - 趋势图改为最近 5 个已结束的自然日，当天 token 不再展示或计入日均
@@ -337,6 +343,16 @@ sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 ```sh
 ./scripts/install-local.command
 ```
+
+### 小组件显示为空白或白屏
+
+这通常是 macOS 在源码更新后丢失了 Widget 扩展注册，而不是额度快照损坏。进入项目目录重新运行：
+
+```sh
+./scripts/install-local.command
+```
+
+v1.0.27 及以上版本会清除构建目录的临时扩展记录、重启 timeline 服务、显式登记正式扩展，并在启动前验证登记结果。安装成功后等待约 30 秒；一般不需要删除并重新添加桌面小组件。
 
 ### 数据没有立刻刷新
 
