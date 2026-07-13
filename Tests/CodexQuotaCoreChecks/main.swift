@@ -33,6 +33,8 @@ struct CodexQuotaCoreChecks {
         try checks.collectorBuildsFiveDayTrendAndDeduplicatesArchivedCopy()
         try checks.collectorKeepsIdenticalEventsFromDifferentSessions()
         try checks.collectorPrefersCodexRateLimitOverModelSpecificLimit()
+        try checks.collectorClassifiesWeeklyOnlyWindowByDuration()
+        try checks.collectorRestoresFiveHourWindowWhenItReturns()
         try checks.collectorTrendUsesPrimaryQuotaChannelWithFallbacks()
         try checks.collectorHandlesMissingRateLimitData()
         try checks.parserHandlesPayloadRateLimitsWithNullInfo()
@@ -170,6 +172,61 @@ struct CodexQuotaCoreChecks {
         try check(snapshot.limits[0].remainingPercent == 58, "collector should prefer codex primary rate limit")
         try check(snapshot.limits[1].remainingPercent == 89, "collector should prefer codex secondary rate limit")
         try check(snapshot.trend.last?.tokens == 300, "trend should use the primary codex quota channel")
+    }
+
+    func collectorClassifiesWeeklyOnlyWindowByDuration() throws {
+        let root = try makeTemporaryCodexRoot()
+        let contents = try tokenLine(
+            timestamp: "2026-07-13T08:00:00.000Z",
+            lastTotal: 300,
+            cumulativeTotal: 600,
+            primaryUsed: 50,
+            primaryWindowMinutes: 10_080
+        )
+        try writeFile(root: root, path: "sessions/2026/07/13/rollout-current.jsonl", contents: contents)
+
+        let snapshot = CodexQuotaCollector().collect(
+            from: root,
+            now: date("2026-07-13T12:00:00.000Z"),
+            calendar: utcCalendar
+        )
+
+        try check(snapshot.limits[0].remainingPercent == nil, "missing five-hour window should stay empty")
+        try check(snapshot.limits[0].resetsAt == nil, "missing five-hour window should not reuse weekly reset")
+        try check(snapshot.limits[1].remainingPercent == 50, "weekly-only primary window should map to weekly quota")
+        try check(snapshot.limits[1].resetsAt == Date(timeIntervalSince1970: 1_781_334_127), "weekly reset should follow its source window")
+    }
+
+    func collectorRestoresFiveHourWindowWhenItReturns() throws {
+        let root = try makeTemporaryCodexRoot()
+        let weeklyOnly = try tokenLine(
+            timestamp: "2026-07-13T08:00:00.000Z",
+            lastTotal: 300,
+            cumulativeTotal: 600,
+            primaryUsed: 50,
+            primaryWindowMinutes: 10_080
+        )
+        let bothWindows = try tokenLine(
+            timestamp: "2026-07-13T09:00:00.000Z",
+            lastTotal: 100,
+            cumulativeTotal: 700,
+            primaryUsed: 12,
+            secondaryUsed: 51
+        )
+        try writeFile(
+            root: root,
+            path: "sessions/2026/07/13/rollout-current.jsonl",
+            contents: weeklyOnly + "\n" + bothWindows
+        )
+
+        let snapshot = CodexQuotaCollector().collect(
+            from: root,
+            now: date("2026-07-13T12:00:00.000Z"),
+            calendar: utcCalendar
+        )
+
+        try check(snapshot.limits[0].remainingPercent == 88, "restored five-hour window should appear automatically")
+        try check(snapshot.limits[1].remainingPercent == 49, "weekly window should remain in the weekly row")
     }
 
     func collectorTrendUsesPrimaryQuotaChannelWithFallbacks() throws {
@@ -600,6 +657,8 @@ struct CodexQuotaCoreChecks {
         cumulativeTotal: Int,
         primaryUsed: Double? = nil,
         secondaryUsed: Double? = nil,
+        primaryWindowMinutes: Int = 300,
+        secondaryWindowMinutes: Int = 10_080,
         includeRateLimits: Bool = true,
         limitID: String = "codex"
     ) throws -> String {
@@ -622,14 +681,14 @@ struct CodexQuotaCoreChecks {
             if let primaryUsed {
                 rateLimits["primary"] = [
                     "used_percent": primaryUsed,
-                    "window_minutes": 300,
+                    "window_minutes": primaryWindowMinutes,
                     "resets_at": 1_781_334_127
                 ]
             }
             if let secondaryUsed {
                 rateLimits["secondary"] = [
                     "used_percent": secondaryUsed,
-                    "window_minutes": 10_080,
+                    "window_minutes": secondaryWindowMinutes,
                     "resets_at": 1_781_765_477
                 ]
             }

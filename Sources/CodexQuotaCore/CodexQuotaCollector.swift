@@ -117,6 +117,32 @@ enum QuotaSnapshotBuilder {
             return QuotaLimit.defaultLimits()
         }
 
+        let windows = [event.primary, event.secondary].compactMap { $0 }
+        let fiveHourWindow = windows.last { (4 * 60)...(6 * 60) ~= $0.windowMinutes }
+        let weeklyWindow = windows.last { (6 * 24 * 60)...(8 * 24 * 60) ~= $0.windowMinutes }
+
+        // Codex may expose only one active window. Classify by duration instead
+        // of assuming primary is always five hours and secondary is always weekly.
+        if fiveHourWindow != nil || weeklyWindow != nil {
+            return [
+                QuotaLimit(
+                    id: "primary",
+                    label: "5小时",
+                    usedPercent: fiveHourWindow?.usedPercent,
+                    resetsAt: fiveHourWindow?.resetsAt,
+                    windowMinutes: 300
+                ),
+                QuotaLimit(
+                    id: "secondary",
+                    label: "周限额",
+                    usedPercent: weeklyWindow?.usedPercent,
+                    resetsAt: weeklyWindow?.resetsAt,
+                    windowMinutes: 10_080
+                )
+            ]
+        }
+
+        // Preserve compatibility with older log formats that omitted known durations.
         return [
             QuotaLimit(
                 id: "primary",

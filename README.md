@@ -152,8 +152,8 @@ event_msg.payload.type == "token_count"
 字段映射：
 
 ```text
-rate_limits.primary.used_percent       -> 5小时额度已用百分比
-rate_limits.secondary.used_percent     -> 周限额已用百分比
+约 300 分钟的 rate_limits 窗口       -> 5小时额度已用百分比
+约 10080 分钟的 rate_limits 窗口     -> 周限额已用百分比
 rate_limits.*.resets_at                -> 额度重置时间
 last_token_usage.total_tokens          -> 官方用量接口不可用时的兼容回退
 ```
@@ -205,6 +205,12 @@ remaining = 100 - used_percent
 一般情况下等待 30-60 秒即可看到更新。如果小组件看起来卡住，可以点击小组件触发一次手动刷新；如果仍然没有变化，可以移除小组件后重新添加。
 
 ## 更新日志
+
+### v1.0.28
+
+- 修复 Codex 只提供周额度时，周额度被错误显示在“5小时”一行的问题
+- 改为根据额度窗口时长识别 5 小时与周额度，不再依赖 `primary` / `secondary` 的位置
+- 没有 5 小时限制时显示 `--`；后续该限制恢复后会自动重新显示
 
 ### v1.0.27
 
