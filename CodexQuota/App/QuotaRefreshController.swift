@@ -16,8 +16,8 @@ final class QuotaRefreshController: ObservableObject {
     private let store = QuotaSnapshotStore.defaultStore()
     private let logger = Logger(subsystem: "com.guohuaz.CodexQuota", category: "Refresh")
     private let widgetKind = "CodexQuotaWidget"
-    private let activeRefreshInterval: TimeInterval = 60
-    private let idleRefreshInterval: TimeInterval = 15 * 60
+    private let activeRefreshInterval: TimeInterval = 5 * 60
+    private let idleRefreshInterval: TimeInterval = 30 * 60
     private let activeEventWindow: TimeInterval = 5 * 60
     private let watcherDebounceSeconds: Duration = .seconds(5)
     private var timer: Timer?
@@ -36,7 +36,7 @@ final class QuotaRefreshController: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             Task { @MainActor in
                 self?.logger.info("Initial refresh requested")
-                await self?.refresh()
+                await self?.refresh(forceAcceptSnapshot: true)
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: activeRefreshInterval, repeats: true) { [weak self] _ in
@@ -53,10 +53,10 @@ final class QuotaRefreshController: ObservableObject {
             return
         }
 
-        await refresh()
+        await refresh(forceAcceptSnapshot: false)
     }
 
-    func refresh() async {
+    func refresh(forceAcceptSnapshot: Bool = true) async {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
@@ -73,7 +73,7 @@ final class QuotaRefreshController: ObservableObject {
         let collected = await Task.detached(priority: .utility) {
             collector.collect(from: url)
         }.value
-        let stableSnapshot = collected.preservingStableValues(from: snapshot)
+        let stableSnapshot = forceAcceptSnapshot ? collected : collected.preservingStableValues(from: snapshot)
         logger.info("Collected snapshot status=\(collected.status.rawValue, privacy: .public) stableStatus=\(stableSnapshot.status.rawValue, privacy: .public) files=\(collected.source.scannedFileCount) events=\(collected.source.parsedEventCount)")
 
         do {
@@ -141,7 +141,7 @@ final class QuotaRefreshController: ObservableObject {
         codexFolderURL = selectedURL
         rebuildWatchers()
         Task {
-            await refresh()
+            await refresh(forceAcceptSnapshot: true)
         }
     }
 
@@ -192,19 +192,6 @@ final class QuotaRefreshController: ObservableObject {
 
         [codexFolderURL, sessions, archived].forEach(appendDirectory)
 
-        if let enumerator = FileManager.default.enumerator(
-            at: sessions,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) {
-            for case let directoryURL as URL in enumerator {
-                guard (try? directoryURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
-                    continue
-                }
-                appendDirectory(directoryURL)
-            }
-        }
-
         return urls
     }
 
@@ -215,7 +202,7 @@ final class QuotaRefreshController: ObservableObject {
             try? await Task.sleep(for: debounce)
             guard !Task.isCancelled else { return }
             self?.rebuildWatchers()
-            await self?.refresh()
+            await self?.refresh(forceAcceptSnapshot: false)
         }
     }
 }

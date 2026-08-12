@@ -9,14 +9,17 @@ struct CodexQuotaRefreshOnce {
         let snapshot = CodexQuotaCollector().collect(from: root)
         try QuotaSnapshotStore.defaultStore().save(snapshot)
 
-        let primary = snapshot.limits.first { $0.id == "primary" }?.remainingPercent
-        let secondary = snapshot.limits.first { $0.id == "secondary" }?.remainingPercent
+        let primary = snapshot.limits.first { $0.id == "primary" }
+        let secondary = snapshot.limits.first { $0.id == "secondary" }
         print("status=\(snapshot.status.rawValue)")
         print("updatedAt=\(snapshot.updatedAt)")
         print("root=\(snapshot.source.rootPath)")
         print("files=\(snapshot.source.scannedFileCount) events=\(snapshot.source.parsedEventCount)")
-        print("primaryRemaining=\(primary.map { String(Int($0.rounded())) } ?? "nil")")
-        print("secondaryRemaining=\(secondary.map { String(Int($0.rounded())) } ?? "nil")")
+        print("menuBarQuota=\(snapshot.menuBarQuotaText)")
+        print("primaryUsed=\(primary?.usedPercent.map { String(Int($0.rounded())) } ?? "nil")")
+        print("primaryRemaining=\(primary?.remainingPercent.map { String(Int($0.rounded())) } ?? "nil")")
+        print("secondaryUsed=\(secondary?.usedPercent.map { String(Int($0.rounded())) } ?? "nil")")
+        print("secondaryRemaining=\(secondary?.remainingPercent.map { String(Int($0.rounded())) } ?? "nil")")
     }
 
     private static func codexRoot() -> URL {

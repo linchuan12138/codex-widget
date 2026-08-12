@@ -90,21 +90,24 @@ enum QuotaSnapshotBuilder {
         guard let event else {
             return QuotaLimit.defaultLimits()
         }
+        let windows = [event.primary, event.secondary].compactMap { $0 }
+        let fiveHourWindow = windows.first { $0.windowMinutes == 300 }
+        let weeklyWindow = windows.first { $0.windowMinutes == 10_080 }
 
         return [
             QuotaLimit(
                 id: "primary",
                 label: "5小时",
-                usedPercent: event.primary?.usedPercent,
-                resetsAt: event.primary?.resetsAt,
-                windowMinutes: event.primary?.windowMinutes ?? 300
+                usedPercent: fiveHourWindow?.usedPercent,
+                resetsAt: fiveHourWindow?.resetsAt,
+                windowMinutes: fiveHourWindow?.windowMinutes ?? 300
             ),
             QuotaLimit(
                 id: "secondary",
                 label: "周限额",
-                usedPercent: event.secondary?.usedPercent,
-                resetsAt: event.secondary?.resetsAt,
-                windowMinutes: event.secondary?.windowMinutes ?? 10_080
+                usedPercent: weeklyWindow?.usedPercent,
+                resetsAt: weeklyWindow?.resetsAt,
+                windowMinutes: weeklyWindow?.windowMinutes ?? 10_080
             )
         ]
     }

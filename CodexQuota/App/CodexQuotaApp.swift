@@ -12,7 +12,7 @@ struct CodexQuotaApp: App {
                 .environmentObject(appDelegate.workStatusController)
                 .frame(width: 320)
         } label: {
-            Label("Codex", systemImage: "gauge.medium")
+            MenuBarStatusLabel(controller: appDelegate.refreshController)
         }
         .menuBarExtraStyle(.window)
 
@@ -23,6 +23,21 @@ struct CodexQuotaApp: App {
                 .frame(width: 420)
                 .padding(20)
         }
+    }
+}
+
+private struct MenuBarStatusLabel: View {
+    @ObservedObject var controller: QuotaRefreshController
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "gauge.medium")
+            Text(controller.snapshot.menuBarQuotaText)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+        }
+        .help("Codex 剩余额度 \(controller.snapshot.menuBarQuotaText)")
+        .accessibilityLabel("Codex 剩余额度 \(controller.snapshot.menuBarQuotaText)")
     }
 }
 
