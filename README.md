@@ -4,6 +4,85 @@ Codex Quota 是一个原生 macOS 菜单栏应用 + 桌面小组件，用来在�
 
 它会读取本机 `~/.codex` 目录下的 Codex rollout 日志，解析 token 统计事件，然后把脱敏后的额度快照写入本地缓存。桌面小组件只读取这个缓存并展示数据，不直接扫描日志。
 
+## 常显 Codex 工作状态灯
+
+菜单栏应用还包含一个极简置顶状态灯，用来显示 Codex 当前工作进度。它不读取额度、不读取账号信息。状态灯会周期性扫描本机 Codex 原始会话日志，重新计算是否存在未完成的真实线程，并把结果写入本地状态文件：
+
+```text
+~/.codex-status/state.json
+```
+
+最终只保留三种状态：
+
+- 绿灯：`idle`，表示没有任务运行，或本轮已经完成并等待下一条指令
+- 黄灯：`working`，表示至少有一个项目/服务/长任务正在跑，且 Codex 仍可继续处理
+- 红灯：`waiting`，表示至少有一个任务尚未结束，并且存在未完成的授权、计划选择或确认操作
+
+状态同步脚本：
+
+```sh
+./scripts/codex-status-sync.command
+```
+
+同步脚本以结构化事件为准：`task_started` 开始任务，`task_complete` 或 `turn_aborted` 结束任务；`request_user_input` 和 `request_permissions` 只有在对应 `call_id` 尚未产生 output 时才显示红灯。普通 `PermissionRequest` 还会结合 turn 的 `approvals_reviewer` 判断：由 `auto_review` 自主审查时保持黄灯，只有需要人工审批的模式才显示红灯。回答正文、关键词和页面文字不参与判断。它会忽略子代理/诊断副本和 `auto-compact-*` 内部标记，并清理没有新活动、没有未完成工具调用的陈旧孤儿任务。
+
+Hook 的即时事件会追加到：
+
+```text
+~/.codex-status/observations.jsonl
+```
+
+`state.json` 只保存 reducer 计算出的最终状态，不再作为下一轮状态判断输入。同步引擎会随 App 一起打包，安装后的 App 不依赖源码目录才能正常刷新。
+
+手动写入状态可以使用脚本：
+
+```sh
+./scripts/codex-status.command working "有项目正在运行"
+./scripts/codex-status.command waiting "需要审批"
+./scripts/codex-status.command approval "等待你批准操作"
+./scripts/codex-status.command done "当前项目已结束"
+./scripts/codex-status.command clear "没有项目在运行"
+```
+
+手动写入脚本也会生成结构化开始、等待和完成事件，并由同一个 reducer 统一计算状态。`codex-status-run.command` 会在命令运行期间定时刷新运行心跳，并在命令正常结束、失败或被中断时自动写入完成事件，避免长命令中途误绿或结束后留下黄灯。没有项目在跑时不能保留黄灯或红灯；只有“任务仍未结束且存在未解决用户操作”时才显示红灯。
+
+为了避免每个 Codex 会话手动写状态，可以安装用户级 Codex 钩子：
+
+```text
+~/.codex/hooks.json
+```
+
+推荐的钩子会调用：
+
+```sh
+./scripts/codex-status-hook.command
+```
+
+钩子行为：
+
+- `UserPromptSubmit`：用户提交任务后，把当前 Codex 线程登记为运行中，显示黄灯
+- `PermissionRequest`：记录权限请求；自动审查模式保持黄灯，人工审批模式显示红灯
+- `PreToolUse`：用户批准后工具开始执行，关闭等待状态并恢复黄灯
+- `Stop`：本轮回复结束后，移除当前线程；若没有其它线程运行，显示绿灯
+
+钩子只负责即时事件。最终状态由同一个 reducer 合并 hook、turn 审批模式与 rollout 生命周期后计算；同一 turn 的 `task_complete` 会覆盖旧 waiting，Stop 事件即使早于日志中的 `task_complete` 到达，也不会被旧活动事件重新覆盖成黄灯。
+
+Codex 会把新命令型钩子标记为 `untrusted`。这是安全保护，不是故障；需要在 Codex 的 `/hooks` 页面里信任一次，之后才会自动运行。
+
+需要系统审批或授权时，先写红灯：
+
+```sh
+./scripts/codex-status.command approval "等待你批准安装"
+```
+
+如果某个手动脚本不经过 Codex hooks，审批通过后执行的命令可以通过包装脚本启动，包装脚本会先自动切回黄灯再运行实际命令：
+
+```sh
+./scripts/codex-status-run.command "正在执行已批准操作" -- ./scripts/install-local.command
+```
+
+状态灯默认显示在屏幕右上角，普通置顶，可拖动。悬停时可以点关闭按钮隐藏，也可以从菜单栏里的「显示状态灯」「隐藏」「退出」控制。
+
 ## 项目简介和桌面小组件效果说明
 
 小组件主要展示：
