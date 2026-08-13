@@ -49,6 +49,8 @@ struct CodexQuotaCoreChecks {
         try checks.parsedEventCacheHandlesPartialAppendsAndFileReplacement()
         try checks.resetLabelUsesTimeTodayAndDateForLaterDay()
         try checks.snapshotStoreWritesAndLoadsMirrorURLs()
+        try checks.workStatusMapsStatesToLights()
+        try checks.workStatusStoreFallsBackToIdleAndPersistsStatus()
         print("CodexQuotaCoreChecks passed")
     }
 
@@ -614,6 +616,77 @@ struct CodexQuotaCoreChecks {
         try check(loaded.status == .ready, "mirror snapshot should load after primary is missing")
         try check(loaded.limits[0].remainingPercent == 75, "mirror primary remaining mismatch")
         try check(loaded.dailyAverageTokens == 150_000_000, "mirror daily average mismatch")
+    }
+
+    func workStatusMapsStatesToLights() throws {
+        try check(CodexWorkStatus(state: .idle).light == .green, "idle should use green light")
+        try check(CodexWorkStatus(state: .working).light == .yellow, "working should use yellow light")
+        try check(CodexWorkStatus(state: .waiting).light == .red, "waiting should use red light")
+
+        let noProjects = CodexWorkStatus(state: .waiting, message: "no projects", projects: [])
+        try check(noProjects.light == .red, "top-level waiting state should remain red")
+
+        let running = CodexWorkStatus(
+            state: .working,
+            projects: [
+                CodexWorkProject(id: "one", name: "One", state: .running, message: "running")
+            ]
+        )
+        try check(running.light == .yellow, "running project should use yellow light")
+
+        let waiting = CodexWorkStatus(
+            state: .waiting,
+            projects: [
+                CodexWorkProject(id: "one", name: "One", state: .running, message: "running"),
+                CodexWorkProject(id: "two", name: "Two", state: .waiting, message: "waiting")
+            ]
+        )
+        try check(waiting.light == .red, "waiting project should use red light")
+    }
+
+    func workStatusStoreFallsBackToIdleAndPersistsStatus() throws {
+        let root = try makeTemporaryCodexRoot()
+        let statusURL = root.appendingPathComponent("state.json")
+        let store = CodexWorkStatusStore(statusURL: statusURL)
+        let now = date("2026-06-13T08:00:00.000Z")
+
+        let missing = store.load(now: now)
+        try check(missing.state == .idle, "missing work status should fall back to idle")
+        try check(missing.light == .green, "missing work status should show green")
+
+        try writeFile(root: root, path: "state.json", contents: "{not json}")
+        let invalid = store.load(now: now)
+        try check(invalid.state == .idle, "invalid work status should fall back to idle")
+        try check(invalid.light == .green, "invalid work status should show green")
+
+        let waitingWithoutProject = CodexWorkStatus(
+            state: .waiting,
+            message: "等待审批",
+            updatedAt: date("2026-06-13T08:05:00.000Z")
+        )
+        try store.save(waitingWithoutProject)
+        let loadedWithoutProject = store.load(now: now)
+        try check(loadedWithoutProject.state == .waiting, "persisted work status state mismatch")
+        try check(loadedWithoutProject.message == "等待审批", "persisted work status message mismatch")
+        try check(loadedWithoutProject.light == .red, "persisted waiting state should show red")
+
+        let waitingWithProject = CodexWorkStatus(
+            state: .waiting,
+            message: "等待审批",
+            updatedAt: date("2026-06-13T08:05:00.000Z"),
+            projects: [
+                CodexWorkProject(
+                    id: "one",
+                    name: "One",
+                    state: .waiting,
+                    message: "等待审批",
+                    updatedAt: date("2026-06-13T08:05:00.000Z")
+                )
+            ]
+        )
+        try store.save(waitingWithProject)
+        let loadedWithProject = store.load(now: now)
+        try check(loadedWithProject.light == .red, "waiting project should show red")
     }
 
     private var utcCalendar: Calendar {

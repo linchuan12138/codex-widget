@@ -110,8 +110,10 @@ open "${INSTALLED_APP}"
 echo
 echo "Done."
 echo "Next steps:"
-echo "1. Wait 30-60 seconds for the menu bar app to read local Codex logs."
-echo "2. Right-click the desktop and choose Edit Widgets."
-echo "3. Search for Codex Quota or Codex 额度, then add the widget."
+echo "1. The Codex status light should appear near the top-right of the screen."
+echo "2. Use the menu bar app to show, hide, or quit the status light."
+echo "3. For quota widgets, wait 30-60 seconds, then right-click the desktop and choose Edit Widgets."
 echo
-read -k 1 "?Press any key to close..."
+if [[ -t 0 ]]; then
+  read -k 1 "?Press any key to close..."
+fi

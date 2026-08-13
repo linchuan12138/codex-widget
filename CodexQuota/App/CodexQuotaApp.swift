@@ -9,6 +9,7 @@ struct CodexQuotaApp: App {
         MenuBarExtra {
             MenuBarView()
                 .environmentObject(appDelegate.refreshController)
+                .environmentObject(appDelegate.workStatusController)
                 .frame(width: 320)
         } label: {
             Label("Codex", systemImage: "gauge.medium")
@@ -18,6 +19,7 @@ struct CodexQuotaApp: App {
         Settings {
             SettingsView()
                 .environmentObject(appDelegate.refreshController)
+                .environmentObject(appDelegate.workStatusController)
                 .frame(width: 420)
                 .padding(20)
         }
@@ -27,12 +29,11 @@ struct CodexQuotaApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let refreshController = QuotaRefreshController()
+    let workStatusController = WorkStatusController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
-        Task { @MainActor [refreshController] in
-            await refreshController.refresh()
-        }
+        workStatusController.start()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
