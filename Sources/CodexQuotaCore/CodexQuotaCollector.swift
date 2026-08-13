@@ -116,7 +116,6 @@ enum QuotaSnapshotBuilder {
         guard let event else {
             return QuotaLimit.defaultLimits()
         }
-
         let windows = [event.primary, event.secondary].compactMap { $0 }
         let fiveHourWindow = windows.last { (4 * 60)...(6 * 60) ~= $0.windowMinutes }
         let weeklyWindow = windows.last { (6 * 24 * 60)...(8 * 24 * 60) ~= $0.windowMinutes }
