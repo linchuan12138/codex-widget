@@ -16,7 +16,7 @@ Run the checks that match the files you changed:
 
 ```sh
 python3 -m unittest discover -s Tests/StatusEngineTests -p 'test_*.py'
-swift test
+swift run CodexQuotaCoreChecks
 ```
 
 The app and widget still need manual macOS validation for install, launch, WidgetKit registration, and real Codex hook behavior.

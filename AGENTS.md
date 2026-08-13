@@ -5,7 +5,7 @@
 ## 运行与验证
 
 - Python 状态引擎：`python3 -m unittest discover -s Tests/StatusEngineTests -p 'test_*.py'`
-- Swift 核心检查：`swift test`
+- Swift 核心检查：`swift run CodexQuotaCoreChecks`
 - 本地安装：`./scripts/install-local.command`，会构建、安装并启动 App，执行前先取得当次批准。
 
 ## 技术与目录
