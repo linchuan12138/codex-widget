@@ -13,7 +13,9 @@
 		100000000000000000000104 /* FolderWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000004 /* FolderWatcher.swift */; };
 		100000000000000000000105 /* LaunchAtLoginManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000005 /* LaunchAtLoginManager.swift */; };
 		100000000000000000000106 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000006 /* MenuBarView.swift */; };
+		100000000000000000000112 /* WorkStatusController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000000A /* WorkStatusController.swift */; };
 		100000000000000000000107 /* QuotaModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000021 /* QuotaModels.swift */; };
+		100000000000000000000111 /* CodexWorkStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000029 /* CodexWorkStatus.swift */; };
 		100000000000000000000108 /* TrendCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000022 /* TrendCalendar.swift */; };
 		100000000000000000000109 /* RolloutLogParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000023 /* RolloutLogParser.swift */; };
 		10000000000000000000010A /* RolloutLogScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000024 /* RolloutLogScanner.swift */; };
@@ -21,11 +23,14 @@
 		10000000000000000000010C /* QuotaSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000026 /* QuotaSnapshotStore.swift */; };
 		10000000000000000000010F /* RolloutParsedEventCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000027 /* RolloutParsedEventCache.swift */; };
 		100000000000000000000110 /* CodexAccountUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000028 /* CodexAccountUsage.swift */; };
+		100000000000000000000120 /* codex-status-sync.command in Resources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000002A /* codex-status-sync.command */; };
+		100000000000000000000121 /* codex_status_engine.py in Resources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000002B /* codex_status_engine.py */; };
 		10000000000000000000010D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000009 /* Assets.xcassets */; };
 		10000000000000000000010E /* CodexQuotaWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 100000000000000000000042 /* CodexQuotaWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		100000000000000000000201 /* CodexQuotaWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000031 /* CodexQuotaWidget.swift */; };
 		100000000000000000000202 /* QuotaWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000032 /* QuotaWidgetView.swift */; };
 		100000000000000000000203 /* QuotaModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000021 /* QuotaModels.swift */; };
+		10000000000000000000020B /* CodexWorkStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000029 /* CodexWorkStatus.swift */; };
 		100000000000000000000204 /* TrendCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000022 /* TrendCalendar.swift */; };
 		100000000000000000000205 /* RolloutLogParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000023 /* RolloutLogParser.swift */; };
 		100000000000000000000206 /* RolloutLogScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000024 /* RolloutLogScanner.swift */; };
@@ -66,10 +71,12 @@
 		100000000000000000000004 /* FolderWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderWatcher.swift; sourceTree = "<group>"; };
 		100000000000000000000005 /* LaunchAtLoginManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginManager.swift; sourceTree = "<group>"; };
 		100000000000000000000006 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
+		10000000000000000000000A /* WorkStatusController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkStatusController.swift; sourceTree = "<group>"; };
 		100000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		100000000000000000000008 /* CodexQuota.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CodexQuota.entitlements; sourceTree = "<group>"; };
 		100000000000000000000009 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
 		100000000000000000000021 /* QuotaModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaModels.swift; sourceTree = "<group>"; };
+		100000000000000000000029 /* CodexWorkStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexWorkStatus.swift; sourceTree = "<group>"; };
 		100000000000000000000022 /* TrendCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrendCalendar.swift; sourceTree = "<group>"; };
 		100000000000000000000023 /* RolloutLogParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolloutLogParser.swift; sourceTree = "<group>"; };
 		100000000000000000000024 /* RolloutLogScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolloutLogScanner.swift; sourceTree = "<group>"; };
@@ -77,6 +84,8 @@
 		100000000000000000000026 /* QuotaSnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaSnapshotStore.swift; sourceTree = "<group>"; };
 		100000000000000000000027 /* RolloutParsedEventCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolloutParsedEventCache.swift; sourceTree = "<group>"; };
 		100000000000000000000028 /* CodexAccountUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexAccountUsage.swift; sourceTree = "<group>"; };
+		10000000000000000000002A /* codex-status-sync.command */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "codex-status-sync.command"; sourceTree = "<group>"; };
+		10000000000000000000002B /* codex_status_engine.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = codex_status_engine.py; sourceTree = "<group>"; };
 		100000000000000000000031 /* CodexQuotaWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexQuotaWidget.swift; sourceTree = "<group>"; };
 		100000000000000000000032 /* QuotaWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaWidgetView.swift; sourceTree = "<group>"; };
 		100000000000000000000033 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -110,6 +119,7 @@
 				100000000000000000000510 /* CodexQuota */,
 				100000000000000000000520 /* CodexQuotaWidget */,
 				100000000000000000000530 /* CodexQuotaCore */,
+				100000000000000000000550 /* StatusScripts */,
 				100000000000000000000540 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -134,6 +144,7 @@
 				100000000000000000000004 /* FolderWatcher.swift */,
 				100000000000000000000005 /* LaunchAtLoginManager.swift */,
 				100000000000000000000006 /* MenuBarView.swift */,
+				10000000000000000000000A /* WorkStatusController.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -154,6 +165,7 @@
 			isa = PBXGroup;
 			children = (
 				100000000000000000000021 /* QuotaModels.swift */,
+				100000000000000000000029 /* CodexWorkStatus.swift */,
 				100000000000000000000022 /* TrendCalendar.swift */,
 				100000000000000000000023 /* RolloutLogParser.swift */,
 				100000000000000000000024 /* RolloutLogScanner.swift */,
@@ -172,6 +184,15 @@
 				100000000000000000000042 /* CodexQuotaWidget.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		100000000000000000000550 /* StatusScripts */ = {
+			isa = PBXGroup;
+			children = (
+				10000000000000000000002A /* codex-status-sync.command */,
+				10000000000000000000002B /* codex_status_engine.py */,
+			);
+			path = scripts;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -256,6 +277,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				10000000000000000000010D /* Assets.xcassets in Resources */,
+				100000000000000000000120 /* codex-status-sync.command in Resources */,
+				100000000000000000000121 /* codex_status_engine.py in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -280,7 +303,9 @@
 				100000000000000000000104 /* FolderWatcher.swift in Sources */,
 				100000000000000000000105 /* LaunchAtLoginManager.swift in Sources */,
 				100000000000000000000106 /* MenuBarView.swift in Sources */,
+				100000000000000000000112 /* WorkStatusController.swift in Sources */,
 				100000000000000000000107 /* QuotaModels.swift in Sources */,
+				100000000000000000000111 /* CodexWorkStatus.swift in Sources */,
 				100000000000000000000108 /* TrendCalendar.swift in Sources */,
 				100000000000000000000109 /* RolloutLogParser.swift in Sources */,
 				10000000000000000000010A /* RolloutLogScanner.swift in Sources */,
@@ -298,6 +323,7 @@
 				100000000000000000000201 /* CodexQuotaWidget.swift in Sources */,
 				100000000000000000000202 /* QuotaWidgetView.swift in Sources */,
 				100000000000000000000203 /* QuotaModels.swift in Sources */,
+				10000000000000000000020B /* CodexWorkStatus.swift in Sources */,
 				100000000000000000000204 /* TrendCalendar.swift in Sources */,
 				100000000000000000000205 /* RolloutLogParser.swift in Sources */,
 				100000000000000000000206 /* RolloutLogScanner.swift in Sources */,

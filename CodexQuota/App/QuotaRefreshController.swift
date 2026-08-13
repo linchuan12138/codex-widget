@@ -17,8 +17,8 @@ final class QuotaRefreshController: ObservableObject {
     private let store = QuotaSnapshotStore.defaultStore()
     private let logger = Logger(subsystem: "com.guohuaz.CodexQuota", category: "Refresh")
     private let widgetKind = "CodexQuotaWidget"
-    private let activeRefreshInterval: TimeInterval = 60
-    private let idleRefreshInterval: TimeInterval = 15 * 60
+    private let activeRefreshInterval: TimeInterval = 5 * 60
+    private let idleRefreshInterval: TimeInterval = 30 * 60
     private let activeEventWindow: TimeInterval = 5 * 60
     private let accountUsageActiveRefreshInterval: TimeInterval = 60
     private let accountUsageIdleRefreshInterval: TimeInterval = 5 * 60

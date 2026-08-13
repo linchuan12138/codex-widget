@@ -110,6 +110,23 @@ public struct QuotaSnapshot: Codable, Equatable, Sendable {
         limits.contains { $0.remainingPercent != nil }
     }
 
+    public var menuBarQuotaText: String {
+        if status == .error {
+            return "!"
+        }
+
+        guard let remaining = preferredDisplayLimit?.remainingPercent else {
+            return "--"
+        }
+
+        return "\(Int(remaining.rounded()))%"
+    }
+
+    public var preferredDisplayLimit: QuotaLimit? {
+        limits.first { $0.id == "primary" && $0.remainingPercent != nil }
+            ?? limits.first { $0.remainingPercent != nil }
+    }
+
     public static func placeholder(now: Date = Date()) -> QuotaSnapshot {
         QuotaSnapshot(
             updatedAt: now,

@@ -36,6 +36,7 @@ struct CodexQuotaCoreChecks {
         try checks.collectorClassifiesWeeklyOnlyWindowByDuration()
         try checks.collectorRestoresFiveHourWindowWhenItReturns()
         try checks.collectorTrendUsesPrimaryQuotaChannelWithFallbacks()
+        try checks.collectorMapsRateLimitWindowsByDuration()
         try checks.collectorHandlesMissingRateLimitData()
         try checks.parserHandlesPayloadRateLimitsWithNullInfo()
         try checks.collectorIgnoresMalformedLinesAndReportsEmptyData()
@@ -45,10 +46,13 @@ struct CodexQuotaCoreChecks {
         try checks.snapshotPreservesPreviousValuesWhenRefreshIsUnreliable()
         try checks.snapshotAcceptsQuotaResetAfterPreviousWindowExpired()
         try checks.snapshotPreservesOnlySuspiciousLimit()
+        try checks.snapshotFormatsMenuBarQuotaText()
         try checks.scannerKeepsRecentHistoryFromLongRunningSessions()
         try checks.parsedEventCacheHandlesPartialAppendsAndFileReplacement()
         try checks.resetLabelUsesTimeTodayAndDateForLaterDay()
         try checks.snapshotStoreWritesAndLoadsMirrorURLs()
+        try checks.workStatusMapsStatesToLights()
+        try checks.workStatusStoreFallsBackToIdleAndPersistsStatus()
         print("CodexQuotaCoreChecks passed")
     }
 
@@ -288,6 +292,29 @@ struct CodexQuotaCoreChecks {
         try check(snapshot.dailyAverageTokens == 36, "channel-filtered daily average mismatch")
     }
 
+    func collectorMapsRateLimitWindowsByDuration() throws {
+        let root = try makeTemporaryCodexRoot()
+        let contents = try tokenLine(
+            timestamp: "2026-06-13T08:00:00.000Z",
+            lastTotal: 300,
+            cumulativeTotal: 600,
+            primaryUsed: 46,
+            secondaryUsed: 11,
+            primaryWindowMinutes: 10_080,
+            secondaryWindowMinutes: 300
+        )
+        try writeFile(root: root, path: "sessions/2026/06/13/rollout-swapped.jsonl", contents: contents)
+
+        let snapshot = CodexQuotaCollector().collect(from: root, now: date("2026-06-13T12:00:00.000Z"), calendar: utcCalendar)
+
+        try check(snapshot.limits[0].label == "5小时", "first limit should remain five-hour label")
+        try check(snapshot.limits[0].windowMinutes == 300, "five-hour limit should use 300-minute window")
+        try check(snapshot.limits[0].remainingPercent == 89, "five-hour limit should come from 300-minute window")
+        try check(snapshot.limits[1].label == "周限额", "second limit should remain weekly label")
+        try check(snapshot.limits[1].windowMinutes == 10_080, "weekly limit should use 10080-minute window")
+        try check(snapshot.limits[1].remainingPercent == 54, "weekly limit should come from 10080-minute window")
+    }
+
     func collectorHandlesMissingRateLimitData() throws {
         let root = try makeTemporaryCodexRoot()
         try writeFile(
@@ -445,6 +472,53 @@ struct CodexQuotaCoreChecks {
         )
         let preservedSuspicious = suspiciousFullRefresh.preservingStableValues(from: previous, now: date("2026-06-13T08:05:00.000Z"))
         try check(preservedSuspicious.limits[0].remainingPercent == 75, "suspicious full refresh should preserve previous primary quota")
+
+        let genuineResetRefresh = QuotaSnapshot(
+            updatedAt: date("2026-06-13T12:16:00.000Z"),
+            status: .ready,
+            limits: [
+                QuotaLimit(id: "primary", label: "5小时", usedPercent: 0, resetsAt: date("2026-06-13T12:15:34.000Z"), windowMinutes: 300),
+                QuotaLimit(id: "secondary", label: "周限额", usedPercent: 24, resetsAt: date("2026-06-18T06:51:17.000Z"), windowMinutes: 10_080)
+            ],
+            trend: [
+                DailyTokenUsage(dayKey: "2026-06-13", label: "06-13", tokens: 140_500_000)
+            ],
+            dailyAverageTokens: 140_500_000,
+            source: SnapshotSource(rootPath: "~/.codex", scannedFileCount: 78, parsedEventCount: 12_963, latestEventAt: date("2026-06-13T12:15:59.000Z"))
+        )
+        let acceptedGenuineReset = genuineResetRefresh.preservingStableValues(from: previous, now: date("2026-06-13T12:16:00.000Z"))
+        try check(acceptedGenuineReset.limits[0].remainingPercent == 100, "real reset after reset time should show full remaining quota")
+    }
+
+    func snapshotFormatsMenuBarQuotaText() throws {
+        let ready = QuotaSnapshot(
+            updatedAt: date("2026-06-13T08:00:00.000Z"),
+            status: .ready,
+            limits: [
+                QuotaLimit(id: "primary", label: "5小时", usedPercent: 24.5, resetsAt: nil, windowMinutes: 300),
+                QuotaLimit(id: "secondary", label: "周限额", usedPercent: 10, resetsAt: nil, windowMinutes: 10_080)
+            ],
+            trend: [],
+            dailyAverageTokens: 0,
+            source: SnapshotSource(rootPath: "~/.codex", scannedFileCount: 1, parsedEventCount: 1, latestEventAt: nil)
+        )
+        try check(ready.menuBarQuotaText == "76%", "menu bar should show rounded primary remaining quota")
+
+        let secondaryFallback = QuotaSnapshot(
+            updatedAt: date("2026-06-13T08:00:00.000Z"),
+            status: .ready,
+            limits: [
+                QuotaLimit(id: "primary", label: "5小时", usedPercent: nil, resetsAt: nil, windowMinutes: 300),
+                QuotaLimit(id: "secondary", label: "周限额", usedPercent: 12, resetsAt: nil, windowMinutes: 10_080)
+            ],
+            trend: [],
+            dailyAverageTokens: 0,
+            source: SnapshotSource(rootPath: "~/.codex", scannedFileCount: 1, parsedEventCount: 1, latestEventAt: nil)
+        )
+        try check(secondaryFallback.menuBarQuotaText == "88%", "menu bar should fall back to another displayable limit")
+
+        try check(QuotaSnapshot.placeholder(now: date("2026-06-13T08:00:00.000Z")).menuBarQuotaText == "--", "empty menu bar quota should be placeholder")
+        try check(QuotaSnapshot.error("boom", now: date("2026-06-13T08:00:00.000Z")).menuBarQuotaText == "!", "error menu bar quota should show failure marker")
     }
 
     func snapshotAcceptsQuotaResetAfterPreviousWindowExpired() throws {
@@ -614,6 +688,77 @@ struct CodexQuotaCoreChecks {
         try check(loaded.status == .ready, "mirror snapshot should load after primary is missing")
         try check(loaded.limits[0].remainingPercent == 75, "mirror primary remaining mismatch")
         try check(loaded.dailyAverageTokens == 150_000_000, "mirror daily average mismatch")
+    }
+
+    func workStatusMapsStatesToLights() throws {
+        try check(CodexWorkStatus(state: .idle).light == .green, "idle should use green light")
+        try check(CodexWorkStatus(state: .working).light == .yellow, "working should use yellow light")
+        try check(CodexWorkStatus(state: .waiting).light == .red, "waiting should use red light")
+
+        let noProjects = CodexWorkStatus(state: .waiting, message: "no projects", projects: [])
+        try check(noProjects.light == .red, "top-level waiting state should remain red")
+
+        let running = CodexWorkStatus(
+            state: .working,
+            projects: [
+                CodexWorkProject(id: "one", name: "One", state: .running, message: "running")
+            ]
+        )
+        try check(running.light == .yellow, "running project should use yellow light")
+
+        let waiting = CodexWorkStatus(
+            state: .waiting,
+            projects: [
+                CodexWorkProject(id: "one", name: "One", state: .running, message: "running"),
+                CodexWorkProject(id: "two", name: "Two", state: .waiting, message: "waiting")
+            ]
+        )
+        try check(waiting.light == .red, "waiting project should use red light")
+    }
+
+    func workStatusStoreFallsBackToIdleAndPersistsStatus() throws {
+        let root = try makeTemporaryCodexRoot()
+        let statusURL = root.appendingPathComponent("state.json")
+        let store = CodexWorkStatusStore(statusURL: statusURL)
+        let now = date("2026-06-13T08:00:00.000Z")
+
+        let missing = store.load(now: now)
+        try check(missing.state == .idle, "missing work status should fall back to idle")
+        try check(missing.light == .green, "missing work status should show green")
+
+        try writeFile(root: root, path: "state.json", contents: "{not json}")
+        let invalid = store.load(now: now)
+        try check(invalid.state == .idle, "invalid work status should fall back to idle")
+        try check(invalid.light == .green, "invalid work status should show green")
+
+        let waitingWithoutProject = CodexWorkStatus(
+            state: .waiting,
+            message: "等待审批",
+            updatedAt: date("2026-06-13T08:05:00.000Z")
+        )
+        try store.save(waitingWithoutProject)
+        let loadedWithoutProject = store.load(now: now)
+        try check(loadedWithoutProject.state == .waiting, "persisted work status state mismatch")
+        try check(loadedWithoutProject.message == "等待审批", "persisted work status message mismatch")
+        try check(loadedWithoutProject.light == .red, "persisted waiting state should show red")
+
+        let waitingWithProject = CodexWorkStatus(
+            state: .waiting,
+            message: "等待审批",
+            updatedAt: date("2026-06-13T08:05:00.000Z"),
+            projects: [
+                CodexWorkProject(
+                    id: "one",
+                    name: "One",
+                    state: .waiting,
+                    message: "等待审批",
+                    updatedAt: date("2026-06-13T08:05:00.000Z")
+                )
+            ]
+        )
+        try store.save(waitingWithProject)
+        let loadedWithProject = store.load(now: now)
+        try check(loadedWithProject.light == .red, "waiting project should show red")
     }
 
     private var utcCalendar: Calendar {

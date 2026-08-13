@@ -2,10 +2,12 @@ import SwiftUI
 
 struct MenuBarView: View {
     @EnvironmentObject private var controller: QuotaRefreshController
+    @EnvironmentObject private var workStatus: WorkStatusController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
+            statusLightControls
             limits
             trend
             footer
@@ -30,6 +32,8 @@ struct MenuBarView: View {
 
             Spacer()
 
+            WorkStatusInlineLights(light: workStatus.status.light)
+
             Button {
                 Task { await controller.refresh() }
             } label: {
@@ -38,6 +42,32 @@ struct MenuBarView: View {
             .buttonStyle(.bordered)
             .disabled(controller.isRefreshing)
         }
+    }
+
+    private var statusLightControls: some View {
+        HStack(spacing: 8) {
+            Button {
+                workStatus.showStatusLight()
+            } label: {
+                Label("显示状态灯", systemImage: "eye")
+            }
+
+            Button {
+                workStatus.hideStatusLight()
+            } label: {
+                Label("隐藏", systemImage: "eye.slash")
+            }
+
+            Spacer()
+
+            Button(role: .destructive) {
+                workStatus.quitApp()
+            } label: {
+                Label("退出", systemImage: "power")
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
     }
 
     private var limits: some View {
@@ -125,6 +155,7 @@ struct MenuBarView: View {
 
 struct SettingsView: View {
     @EnvironmentObject private var controller: QuotaRefreshController
+    @EnvironmentObject private var workStatus: WorkStatusController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -142,11 +173,44 @@ struct SettingsView: View {
                 Button("立即刷新") {
                     Task { await controller.refresh() }
                 }
+                Button("显示状态灯") {
+                    workStatus.showStatusLight()
+                }
             }
             Toggle("开机启动", isOn: Binding(
                 get: { controller.launchAtLoginEnabled },
                 set: { controller.setLaunchAtLogin($0) }
             ))
+        }
+    }
+}
+
+private struct WorkStatusInlineLights: View {
+    var light: CodexWorkLight
+
+    var body: some View {
+        HStack(spacing: 4) {
+            dot(.green)
+            dot(.yellow)
+            dot(.red)
+        }
+        .accessibilityLabel("Codex 工作状态")
+    }
+
+    private func dot(_ current: CodexWorkLight) -> some View {
+        Circle()
+            .fill(color(for: current).opacity(light == current ? 1 : 0.2))
+            .frame(width: 7, height: 7)
+    }
+
+    private func color(for light: CodexWorkLight) -> Color {
+        switch light {
+        case .green:
+            return .green
+        case .yellow:
+            return .yellow
+        case .red:
+            return .red
         }
     }
 }
